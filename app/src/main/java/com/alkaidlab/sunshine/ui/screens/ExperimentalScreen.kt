@@ -1,5 +1,7 @@
 package com.alkaidlab.sunshine.ui.screens
 
+import com.alkaidlab.sunshine.ui.i18n.Text
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -22,42 +24,42 @@ fun ExperimentalScreen(viewModel: SunshineViewModel, onBack: () -> Unit = {}) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item {
             TextButton(onClick = onBack, contentPadding = PaddingValues(0.dp)) {
-                Icon(Icons.Default.ArrowBack, null); Spacer(Modifier.width(8.dp)); Text("返回设置")
+                Icon(Icons.Default.ArrowBack, null); Spacer(Modifier.width(8.dp)); Text("Back to settings")
             }
-            PageHeader("实验性功能", "全局手柄 / 遥控适配器与第二屏")
+            PageHeader("Experimental features", "Global gamepad / remote adapter and second screen")
         }
-        if (saveError != null) item { SectionCard("设置未保存", Icons.Default.ErrorOutline) {
+        if (saveError != null) item { SectionCard("Settings not saved", Icons.Default.ErrorOutline) {
             Text(saveError.orEmpty(), color = AccentRed)
-            TextButton(onClick = viewModel::retrySettingsSave) { Text("重试") }
+            TextButton(onClick = viewModel::retrySettingsSave) { Text("Retry") }
         } }
         item { ControllerSettings { testingController = true } }
-        item { SectionCard("三星 DeX", Icons.Default.DesktopWindows) {
-            Text("在设置 → 虚拟屏打开“第二屏桌面模式”，再选择设备自带桌面（DeX 等）。默认开启虚拟屏只进行主屏息屏串流。",
+        item { SectionCard("Samsung DeX", Icons.Default.DesktopWindows) {
+            Text("In Settings → Virtual Display, turn on “Second-screen desktop mode,” then select the device’s built-in desktop (DeX, etc.). By default, turning on the virtual display only streams with the main screen off.",
                 color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-            Text("支持 DeX for PC 的手机使用 Sunshine Local DeX，请确认连接。独立 DeX 第二屏按创建时 Moonlight 请求的分辨率运行，保留三星原生主页和任务栏。平板可直接打开系统 DeX 后串流主屏，无需创建第二屏。普通第二屏使用 Sunshine 主页。",
+            Text("Phones that support DeX for PC use Sunshine Local DeX; make sure it’s connected. An independent DeX second screen runs at the resolution requested by Moonlight when it was created, retaining Samsung’s native home screen and taskbar. On tablets, you can open system DeX and stream the main screen directly without creating a second screen. Standard second screens use the Sunshine home screen.",
                 color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
         } }
-        item { SectionCard("第二屏刷新率", Icons.Default.Speed) {
-            SettingSwitch("请求高刷新率", "按 Moonlight 请求帧率配置第二屏，无需更改接收端程序", draft?.get("experimental_desktop_high_refresh") != "false", draft != null) {
+        item { SectionCard("Second-screen refresh rate", Icons.Default.Speed) {
+            SettingSwitch("Request a high refresh rate", "Configure the second screen to match Moonlight’s requested frame rate, without changing the receiver app", draft?.get("experimental_desktop_high_refresh") != "false", draft != null) {
                 viewModel.editSetting("experimental_desktop_high_refresh", it.toString())
             }
-            Text("例如接收端请求 120 FPS 时，尝试创建 120 Hz 第二屏。显示刷新率与串流帧率分别记录，便于确认实际效果。",
+            Text("For example, when the receiver requests 120 FPS, try creating a 120 Hz second screen. Display refresh rate and streaming frame rate are recorded separately so you can verify the actual results.",
                 color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-            Text("部分较旧系统固定虚拟屏为 60 Hz。此开关请求系统支持的刷新率；串流补帧不会计为桌面刷新率提升。",
+            Text("Some older systems lock virtual displays to 60 Hz. This setting requests a refresh rate supported by the system; frame interpolation during streaming does not count as an increase in desktop refresh rate.",
                 color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
         } }
-        item { SectionCard("当前第二屏", Icons.Default.Info) {
+        item { SectionCard("Current second screen", Icons.Default.Info) {
             if (state.active && state.mode == "desktop") {
                 Text(state.launcher, style = MaterialTheme.typography.titleMedium)
                 Text("${state.width} × ${state.height} · ${state.actualRefreshRate} Hz", color = PrimaryCyan)
-                Text("请求刷新率：${state.requestedRefreshRate} Hz", color = TextSecondary)
-                SettingSwitch("关闭主屏面板", "保留第二屏渲染，退出第二屏时恢复主屏", state.mainPanelOff, !state.busy) {
+                Text("Requested refresh rate: ${state.requestedRefreshRate} Hz", color = TextSecondary)
+                SettingSwitch("Turn off the main-screen panel", "Keep rendering on the second screen; restore the main screen when exiting the second screen", state.mainPanelOff, !state.busy) {
                     viewModel.setVirtualScreenPanelOff(it)
                 }
                 if (state.systemDexMirror && state.displayId == 0)
-                    Text("当前串流的是平板主屏 DeX，不是独立第二屏。", color = TextSecondary)
+                    Text("You’re currently streaming the tablet’s main-screen DeX, not an independent second screen.", color = TextSecondary)
                 if (state.detail.isNotBlank()) Text(state.detail, color = TextSecondary)
-            } else Text("先在设置中打开第二屏桌面模式并连接 Moonlight，再点击首页“开启虚拟屏”。配置在下次开启时生效。", color = TextSecondary)
+            } else Text("First, enable second-screen desktop mode in Settings and connect Moonlight, then tap “Enable virtual display” on the home screen. Changes take effect the next time you enable it.", color = TextSecondary)
         } }
     }
 }

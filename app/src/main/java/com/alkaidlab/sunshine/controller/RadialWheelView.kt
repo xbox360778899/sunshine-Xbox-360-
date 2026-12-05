@@ -77,9 +77,9 @@ class RadialWheelView(context: Context, private val title: String, private val i
         }
         paint.color = Color.argb(245, 17, 24, 37); canvas.drawCircle(cx, cy, radius * .43f, paint)
         paint.color = Color.WHITE; paint.textSize = 18 * dp; paint.textAlign = Paint.Align.CENTER
-        canvas.drawText(if (items.isEmpty()) "暂无常用应用" else items.getOrNull(selected)?.label?.let { fit(it, radius * .8f) } ?: title, cx, cy - 5 * dp, paint)
+        canvas.drawText(if (items.isEmpty()) "No frequently used apps yet" else items.getOrNull(selected)?.label?.let { fit(it, radius * .8f) } ?: title, cx, cy - 5 * dp, paint)
         paint.color = Color.rgb(181, 194, 211); paint.textSize = 12 * dp
-        canvas.drawText(if (selected >= 0) "松开扳机触发" else "摇杆选择 · 居中取消", cx, cy + 22 * dp, paint)
+        canvas.drawText(if (selected >= 0) "Release the trigger to activate" else "Joystick select · Center to cancel", cx, cy + 22 * dp, paint)
         paint.textSize = 11 * dp
         val footer = fit(source, width * .9f)
         val footerWidth = paint.measureText(footer)

@@ -196,7 +196,7 @@ class SunshineService : Service() {
                 } else {
                     android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
                 }
-                startForeground(NOTIFICATION_ID, buildNotification("正在初始化推流服务..."), foregroundType)
+                startForeground(NOTIFICATION_ID, buildNotification("Initializing streaming service..."), foregroundType)
                 com.alkaidlab.sunshine.controller.ControllerAdapter.start(this)
                 if (resultData != null && SunshineRuntimeManager.getInstance().getMediaProjection() == null) {
                     try {
@@ -229,7 +229,7 @@ class SunshineService : Service() {
     }
 
     private fun buildStatusString(net: NetworkSnapshot): String {
-        val sb = StringBuilder("服务运行中: ").append(net.lanIp)
+        val sb = StringBuilder("Service running: ").append(net.lanIp)
         if (net.vpnIp != null) sb.append(" | VPN: ").append(net.vpnIp)
         if (net.ipv6 != null) sb.append(" | IPv6")
         return sb.toString()
@@ -365,12 +365,12 @@ class SunshineService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Sunshine 串流服务")
+            .setContentTitle("Sunshine streaming service")
             .setContentText(statusText)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
-            .addAction(0, "退出桌面 / 恢复主屏", PendingIntent.getService(this, 2,
+            .addAction(0, "Exit desktop / restore home screen", PendingIntent.getService(this, 2,
                 Intent(this, SunshineService::class.java).setAction(ACTION_EXIT_DESKTOP), PendingIntent.FLAG_IMMUTABLE))
             .build()
     }

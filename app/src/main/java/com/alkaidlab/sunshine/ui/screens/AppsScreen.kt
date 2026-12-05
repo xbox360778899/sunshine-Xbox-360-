@@ -1,5 +1,7 @@
 package com.alkaidlab.sunshine.ui.screens
 
+import com.alkaidlab.sunshine.ui.i18n.Text
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.selection.selectable
@@ -38,16 +40,16 @@ fun AppsScreen(viewModel: SunshineViewModel) {
     LaunchedEffect(Unit) { viewModel.fetchApps() }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PagePadding,
         verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        item { PageHeader("应用", "选择入口，在 Moonlight 中直接打开") }
+        item { PageHeader("Apps", "Choose an entry to open directly in Moonlight") }
         item { PrimaryButton(onClick = { search = ""; picker = true; viewModel.loadInstalledApps() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Icon(Icons.Default.Add, null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("添加应用")
+            Icon(Icons.Default.Add, null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Add app")
         } }
-        if (apps.isEmpty()) item { SectionCard { EmptyState(Icons.Default.Apps, "暂无应用入口", "点击添加应用，从本机可启动的应用中选择。") } }
+        if (apps.isEmpty()) item { SectionCard { EmptyState(Icons.Default.Apps, "No app entries yet", "Tap Add app to choose from apps that can be launched on this device.") } }
         items(apps, key = { it.id ?: it.name }) { app ->
             val desktop = app.cmd.isNullOrBlank()
             SectionCard(modifier = if (desktop) Modifier else Modifier.combinedClickable(
                 onClick = { viewModel.launchApp(app) }, onLongClick = { modeTarget = app; singleApp = app.singleApp },
-                onLongClickLabel = "设置串流模式")) {
+                onLongClickLabel = "Set streaming mode")) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.small) {
@@ -56,19 +58,19 @@ fun AppsScreen(viewModel: SunshineViewModel) {
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(app.name, style = MaterialTheme.typography.titleMedium)
-                        Text(if (desktop) "镜像完整设备屏幕" else app.cmd.orEmpty(), color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                        Text(if (desktop) "Mirror the entire device screen" else app.cmd.orEmpty(), color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                     }
-                    if (!desktop) IconButton(onClick = { modeTarget = app; singleApp = app.singleApp }) { Icon(Icons.Default.MoreVert, "${app.name} 的串流选项") }
+                    if (!desktop) IconButton(onClick = { modeTarget = app; singleApp = app.singleApp }) { Icon(Icons.Default.MoreVert, "Streaming options for ${app.name}") }
                 }
-                if (desktop) Text("默认桌面入口", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                if (desktop) Text("Default desktop entry", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                 else {
-                    StatusTag(if (app.singleApp) "仅此应用 · 离开后结束此连接" else "默认 · 可自由切换应用")
+                    StatusTag(if (app.singleApp) "This app only · End this connection when you leave" else "Default · Switch freely between apps")
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedButton(onClick = { viewModel.launchApp(app) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("在设备上打开")
+                            Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("Open on device")
                         }
                         Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { delete = app }) { Icon(Icons.Default.DeleteOutline, "删除 ${app.name} 入口", tint = AccentRed) }
+                        IconButton(onClick = { delete = app }) { Icon(Icons.Default.DeleteOutline, "Delete ${app.name} entry", tint = AccentRed) }
                     }
                 }
             }
@@ -77,17 +79,17 @@ fun AppsScreen(viewModel: SunshineViewModel) {
     if (picker) Dialog(onDismissRequest = { if (!saving) picker = false }) {
         Surface(shape = MaterialTheme.shapes.large, color = CardBg) {
             Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("选择本机应用", style = MaterialTheme.typography.titleLarge)
-                Text("仅读取可启动应用的名称和包名。选择后会显示在 Moonlight 中。", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(search, { search = it }, label = { Text("搜索名称或包名") }, singleLine = true,
+                Text("Choose local app", style = MaterialTheme.typography.titleLarge)
+                Text("Only the names and package names of launchable apps are read. The selected app will appear in Moonlight.", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(search, { search = it }, label = { Text("Search by name or package name") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(), leadingIcon = { Icon(Icons.Default.Search, null) })
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (loadError != null) {
                     Text(loadError.orEmpty(), color = AccentRed)
-                    TextButton(onClick = { viewModel.loadInstalledApps() }) { Text("重新读取") }
+                    TextButton(onClick = { viewModel.loadInstalledApps() }) { Text("Reload") }
                 }
                 LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!loading && choices.isEmpty()) item { Text("没有找到匹配的应用", color = TextSecondary, modifier = Modifier.padding(vertical = 20.dp)) }
+                    if (!loading && choices.isEmpty()) item { Text("No matching apps found", color = TextSecondary, modifier = Modifier.padding(vertical = 20.dp)) }
                     items(choices, key = { it.packageName }) { candidate ->
                         val already = apps.any { it.cmd == candidate.packageName }
                         TextButton(onClick = {
@@ -100,29 +102,29 @@ fun AppsScreen(viewModel: SunshineViewModel) {
                                 Text(candidate.packageName, color = TextSecondary, style = MaterialTheme.typography.bodySmall,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Start, modifier = Modifier.fillMaxWidth())
                             }
-                            if (already) Text("已添加", style = MaterialTheme.typography.labelMedium)
+                            if (already) Text("Added", style = MaterialTheme.typography.labelMedium)
                             else Icon(Icons.Default.Add, null, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
-                if (saving) Text("正在保存入口…", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { picker = false }, enabled = !saving, modifier = Modifier.align(Alignment.End)) { Text("取消") }
+                if (saving) Text("Saving entry…", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { picker = false }, enabled = !saving, modifier = Modifier.align(Alignment.End)) { Text("Cancel") }
             }
         }
     }
     modeTarget?.let { app ->
-        AlertDialog(onDismissRequest = { if (!saving) modeTarget = null }, title = { Text("${app.name} 的串流模式") },
+        AlertDialog(onDismissRequest = { if (!saving) modeTarget = null }, title = { Text("Streaming mode for ${app.name}") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ModeChoice("默认", "打开应用后可回到桌面或切换到其他应用。", !singleApp, !saving) { singleApp = false }
-                ModeChoice("仅允许此应用", "离开后仅结束从此入口发起的连接。通知和悬浮窗口不会触发退出。", singleApp, !saving) { singleApp = true }
-                Text("下次从 Moonlight 打开此入口时生效。受限模式需要已连接并授权的 Shizuku。", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-            } }, confirmButton = { TextButton(enabled = !saving, onClick = { viewModel.addApp(app.copy(singleApp = singleApp)) { if (it) modeTarget = null } }) { Text(if (saving) "保存中…" else "保存") } },
-            dismissButton = { TextButton(onClick = { modeTarget = null }, enabled = !saving) { Text("取消") } })
+                ModeChoice("Default", "After opening the app, you can return to the desktop or switch to another app.", !singleApp, !saving) { singleApp = false }
+                ModeChoice("Allow this app only", "Leaving only ends connections started from this entry. Notifications and floating windows won't trigger exit.", singleApp, !saving) { singleApp = true }
+                Text("Takes effect the next time you open this entry from Moonlight. Restricted mode requires Shizuku to be connected and authorized.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            } }, confirmButton = { TextButton(enabled = !saving, onClick = { viewModel.addApp(app.copy(singleApp = singleApp)) { if (it) modeTarget = null } }) { Text(if (saving) "Saving…" else "Save") } },
+            dismissButton = { TextButton(onClick = { modeTarget = null }, enabled = !saving) { Text("Cancel") } })
     }
-    delete?.let { app -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("删除 ${app.name} 入口？") },
-        text = { Text("仅删除 Moonlight 中的入口，设备上的应用仍保留。") },
-        confirmButton = { TextButton(onClick = { viewModel.deleteApp(app.name); delete = null }) { Text("删除", color = AccentRed) } },
-        dismissButton = { TextButton(onClick = { delete = null }) { Text("取消") } }) }
+    delete?.let { app -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("Delete ${app.name} entry?") },
+        text = { Text("Only the entry in Moonlight will be deleted; the app will remain on your device.") },
+        confirmButton = { TextButton(onClick = { viewModel.deleteApp(app.name); delete = null }) { Text("Delete", color = AccentRed) } },
+        dismissButton = { TextButton(onClick = { delete = null }) { Text("Cancel") } }) }
 }
 
 @Composable

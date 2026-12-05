@@ -1,5 +1,7 @@
 package com.alkaidlab.sunshine.ui.screens
 
+import com.alkaidlab.sunshine.ui.i18n.Text
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -16,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.alkaidlab.sunshine.BuildConfig
 import com.alkaidlab.sunshine.service.StreamDisplayMode
 import com.alkaidlab.sunshine.ui.components.*
+import com.alkaidlab.sunshine.ui.i18n.AppLocalizer
 import com.alkaidlab.sunshine.ui.theme.*
 import com.alkaidlab.sunshine.ui.viewmodel.SunshineViewModel
 
@@ -45,88 +48,109 @@ fun DashboardScreen(viewModel: SunshineViewModel, onRequestMediaProjection: () -
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PagePadding,
         verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        item { PageHeader("Sunshine", "将这台 Android 设备连接到 Moonlight") {
+        item { PageHeader("Xbox Stream", "Connect this Android device to Moonlight") {
             FilledTonalIconButton(onClick = onToggleTheme, modifier = Modifier.size(48.dp)) {
                 Icon(if (darkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                    if (darkTheme) "切换为浅色" else "切换为深色", tint = PrimaryCyan)
+                    if (darkTheme) "Switch to Light Mode" else "Switch to Dark Mode", tint = PrimaryCyan)
             }
+        } }
+        item { SectionCard("Connect to a TV", Icons.Default.Cast) {
+            Text("For low-latency streaming, install Moonlight on your Android TV or other TV-connected device, then pair it with Xbox Stream.",
+                color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = onOpenPairing, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Icon(Icons.Default.AddLink, null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp)); Text("Pair a Moonlight TV or client")
+            }
+            OutlinedButton(onClick = {
+                try {
+                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_CAST_SETTINGS))
+                } catch (_: Exception) {
+                    android.widget.Toast.makeText(context, AppLocalizer.translate(context,
+                        "Cast settings aren't available on this device. Try Quick Settings or your device's display settings."), android.widget.Toast.LENGTH_LONG).show()
+                }
+            }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Icon(Icons.Default.Cast, null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp)); Text("Open Android cast settings")
+            }
+            Text("The cast-settings shortcut only opens Android's cast-endpoint settings. It does not turn Xbox Stream into a Google Cast screen-mirroring sender.",
+                color = TextSecondary, style = MaterialTheme.typography.bodySmall)
         } }
         item {
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(if (sessions.isNotEmpty()) "正在串流" else if (running && capture) "准备好连接了" else "准备串流",
+                        Text(if (sessions.isNotEmpty()) "Streaming" else if (running && capture) "Ready to connect" else "Ready to stream",
                             style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.weight(1f))
-                        StatusTag(if (running) "服务运行中" else "服务未运行",
+                        StatusTag(if (running) "Service running" else "Service not running",
                             if (running) AccentGreen else AccentOrange)
                     }
-                    Text(if (sessions.isNotEmpty()) "${sessions.size} 个客户端已连接"
-                        else if (capture) "在 Moonlight 中添加下方地址，然后输入配对码。"
-                        else "先允许屏幕录制，再连接 Moonlight。",
+                    Text(if (sessions.isNotEmpty()) "${sessions.size} clients connected"
+                        else if (capture) "Add the address below in Moonlight, then enter the pairing code."
+                        else "Allow screen recording before connecting with Moonlight.",
                         color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge)
                     if (!capture) PrimaryButton(onClick = onRequestMediaProjection, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Icon(Icons.Default.ScreenShare, null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp)); Text("允许屏幕录制")
+                        Spacer(Modifier.width(8.dp)); Text("Allow screen recording")
                     } else if (sessions.isNotEmpty()) {
                         PrimaryButton(onClick = viewModel::toggleVirtualScreen,
                             enabled = !virtualScreen.busy && !fullscreenBusy && (virtualScreen.active || shizuku),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Icon(if (virtualScreen.active) Icons.Default.Close else Icons.Default.DesktopWindows, null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp)); Text(if (virtualScreen.busy) "切换显示中…" else if (virtualScreen.active) {
-                                if (virtualScreen.mode == "screen_off") "恢复主屏" else "退出虚拟屏"
-                            } else "开启虚拟屏")
+                            Spacer(Modifier.width(8.dp)); Text(if (virtualScreen.busy) "Switching display…" else if (virtualScreen.active) {
+                                if (virtualScreen.mode == "screen_off") "Restore main screen" else "Exit virtual display"
+                            } else "Enable virtual display")
                         }
-                        if (virtualScreen.active) Text(if (virtualScreen.mode == "screen_off") "主屏息屏串流 · 原主屏画面与操作"
-                            else "虚拟屏 ${virtualScreen.width} × ${virtualScreen.height} · ${virtualScreen.launcher}",
+                        if (virtualScreen.active) Text(if (virtualScreen.mode == "screen_off") "Main-screen streaming with screen off · Original main-screen display and controls"
+                            else "Virtual display ${virtualScreen.width} × ${virtualScreen.height} · ${virtualScreen.launcher}",
                             color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
-                        else Text(if (config?.virtualScreenMode == "desktop") "第二屏桌面模式已开启 · ${if (config?.virtualScreenDesktop == "system") "设备自带桌面" else "Sunshine 桌面"}"
-                            else "默认息屏串流 · 继续显示手机原有内容", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
+                        else Text(if (config?.virtualScreenMode == "desktop") "Second-screen desktop mode enabled · ${if (config?.virtualScreenDesktop == "system") "Built-in device desktop" else "Sunshine desktop"}"
+                            else "Default screen-off streaming · Continue displaying the phone's original content", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
                         if (virtualScreen.busy && virtualScreen.detail.isNotBlank())
                             Text(virtualScreen.detail, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
                         if (virtualScreen.error != null)
                             Text(virtualScreen.error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                        if (virtualScreen.error?.contains("Shizuku 显示服务未能启动") == true)
+                        if (virtualScreen.error?.contains("Failed to start Shizuku display service") == true)
                             TextButton(onClick = {
                                 val manager = com.alkaidlab.sunshine.service.ShizukuServiceBootstrap.managerPackage
                                     ?: "moe.shizuku.privileged.api"
                                 val launch = context.packageManager.getLaunchIntentForPackage(manager)
                                 try { checkNotNull(launch); context.startActivity(launch) } catch (_: Exception) {
-                                    android.widget.Toast.makeText(context, "请打开正在提供授权的 Shizuku／Stellar 管理器", android.widget.Toast.LENGTH_LONG).show()
+                                    android.widget.Toast.makeText(context, "Open the Shizuku／Stellar manager currently providing authorization", android.widget.Toast.LENGTH_LONG).show()
                                 }
-                            }) { Text("打开授权管理器后重试") }
+                            }) { Text("Open the authorization manager and try again") }
                     } else PrimaryButton(onClick = onOpenPairing, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Icon(Icons.Default.AddLink, null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp)); Text("配对新设备")
+                        Spacer(Modifier.width(8.dp)); Text("Pair new device")
                     }
                 }
             }
         }
-        item { SectionCard("连接地址", Icons.Default.Wifi) {
-            AddressRow("局域网", ip.takeUnless { it == "127.0.0.1" }, "请连接 Wi-Fi 或以太网")
+        item { SectionCard("Connection address", Icons.Default.Wifi) {
+            AddressRow("Local network", ip.takeUnless { it == "127.0.0.1" }, "Connect to Wi-Fi or Ethernet")
             TextButton(onClick = { moreNetwork = !moreNetwork }, contentPadding = PaddingValues(0.dp)) {
-                Text(if (moreNetwork) "收起其他连接方式" else "其他连接方式")
+                Text(if (moreNetwork) "Collapse other connection methods" else "Other connection methods")
                 Icon(if (moreNetwork) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
             }
             if (moreNetwork) {
-                AddressRow("VPN / Tailscale", vpn, "未检测到虚拟网卡")
-                AddressRow("IPv6", ipv6 ?: config?.ipv6Address, "未分配公网 IPv6")
-                Text("跨网连接需要双方网络可达，并允许相应端口通过防火墙。也可使用 Tailscale 地址连接。",
+                AddressRow("VPN / Tailscale", vpn, "No virtual network adapter detected")
+                AddressRow("IPv6", ipv6 ?: config?.ipv6Address, "No public IPv6 address assigned")
+                Text("Cross-network connections require both networks to be reachable and the relevant ports to be allowed through the firewall. You can also connect using a Tailscale address.",
                     color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                Text("串流端口 ${config?.port ?: "47989"} · 管理端口 ${config?.webPort ?: "47990"}",
+                Text("Streaming port ${config?.port ?: "47989"} · Management port ${config?.webPort ?: "47990"}",
                     style = MaterialTheme.typography.bodySmall, color = TextSecondary)
             }
         } }
-        item { SectionCard("串流状态", Icons.Default.ShowChart, action = {
+        item { SectionCard("Streaming status", Icons.Default.ShowChart, action = {
             StreamDisplayModeToggle(streamDisplayMode, !fullscreenBusy && !virtualScreen.busy, viewModel::setStreamDisplayMode)
         }) {
-            Text(if (streamDisplayMode == StreamDisplayMode.DEFAULT) "默认 · 使用主机当前分辨率"
-                else "全屏 · 跟随 Moonlight 请求的尺寸和比例",
+            Text(if (streamDisplayMode == StreamDisplayMode.DEFAULT) "Default · Use the host's current resolution"
+                else "Full screen · Follow the size and aspect ratio requested by Moonlight",
                 color = TextSecondary, style = MaterialTheme.typography.bodySmall)
             if (sessions.isEmpty()) {
-                Text("等待客户端连接", style = MaterialTheme.typography.titleMedium)
-                Text("连接后显示画面规格、送帧率和延迟数据。", color = TextSecondary,
+                Text("Waiting for client connection", style = MaterialTheme.typography.titleMedium)
+                Text("Display resolution, frame rate, and latency data will appear after connecting.", color = TextSecondary,
                     style = MaterialTheme.typography.bodyMedium)
             } else {
                 sessions.forEach { session ->
@@ -144,53 +168,53 @@ fun DashboardScreen(viewModel: SunshineViewModel, onRequestMediaProjection: () -
                         val target = diagnostics?.frames?.targets?.firstOrNull { it.threadId == session.videoThreadId }
                         val native = diagnostics?.video?.firstOrNull { it.threadId == session.videoThreadId }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("送帧 ${target?.let { "%.1f".format(it.measuredFps) } ?: "—"} FPS", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
-                            Text("GPU送帧 ${target?.gpuHandoffMs?.let { "%.2f".format(it) } ?: "—"} ms", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                            Text("Frame delivery ${target?.let { "%.1f".format(it.measuredFps) } ?: "—"} FPS", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                            Text("GPU frame delivery ${target?.gpuHandoffMs?.let { "%.2f".format(it) } ?: "—"} ms", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                             Text("RTT ${native?.controlRttMs?.toString() ?: "—"} ms", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
-                            Text("请求 ${native?.requestedBitrateKbps?.takeIf { it > 0 }?.let { "%.1f".format(it / 1000.0) } ?: "—"} Mbps", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                            Text("Requested ${native?.requestedBitrateKbps?.takeIf { it > 0 }?.let { "%.1f".format(it / 1000.0) } ?: "—"} Mbps", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                         }
                         session.appName?.let { Text(it, color = TextSecondary, style = MaterialTheme.typography.bodySmall) }
 
                     }
                 }
                 TextButton(onClick = { moreMetrics = !moreMetrics }, contentPadding = PaddingValues(0.dp)) {
-                    Text(if (moreMetrics) "收起诊断数据" else "查看诊断数据")
+                    Text(if (moreMetrics) "Hide diagnostics" else "View diagnostics")
                     Icon(if (moreMetrics) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
                 }
                 if (moreMetrics) diagnostics?.let { d ->
-                    Text("各路 RTT 来自各自的串流控制通道，不包含画面捕获、编码和显示耗时。",
+                    Text("Each stream’s RTT comes from its own streaming control channel and excludes screen capture, encoding, and display time.",
                         color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                    Text("ICMP 探测 RTT：" + (perf.networkLatencyMs?.let { "%.1f ms".format(it) }
-                        ?: if (perf.networkProbeIp == null) "未取得可用的客户端地址或回应" else "未取得新回应，样本已过期"),
+                    Text("ICMP probe RTT: " + (perf.networkLatencyMs?.let { "%.1f ms".format(it) }
+                        ?: if (perf.networkProbeIp == null) "No usable client address or response received" else "No new response received; sample has expired"),
                         color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                     d.frames.targets.forEachIndexed { index, target ->
-                        Text("第 ${index + 1} 路 · ${target.width} × ${target.height} · 实际送帧 ${"%.1f".format(target.measuredFps)} FPS · 上限 ${target.effectiveFps} FPS",
+                        Text("Stream ${index + 1} · ${target.width} × ${target.height} · Actual frame delivery ${ "%.1f".format(target.measuredFps)} FPS · Limit ${target.effectiveFps} FPS",
                             color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                     }
-                    Text("各路送帧合计 ${"%.1f".format(d.frames.targets.sumOf { it.measuredFps })} 帧/秒",
+                    Text("Total frame delivery across streams ${ "%.1f".format(d.frames.targets.sumOf { it.measuredFps })} frames/s",
                         color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                    Text("GPU P95 ${"%.2f".format(d.frames.handoffP95Ms)} ms · 合并帧 ${d.frames.coalescedFrames}",
+                    Text("GPU P95 ${"%.2f".format(d.frames.handoffP95Ms)} ms · Coalesced frames ${d.frames.coalescedFrames}",
                         color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                    Text("音频排队 ${"%.1f".format(d.audio.queuedMs)} ms · 总发送 ${"%.1f".format(d.perf.bitrateKbps / 1000.0)} Mbps",
+                    Text("Audio queued ${ "%.1f".format(d.audio.queuedMs)} ms · Total sent ${ "%.1f".format(d.perf.bitrateKbps / 1000.0)} Mbps",
                         color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                     d.video.forEach { v ->
                         Text(v.encoder, style = MaterialTheme.typography.bodyMedium)
-                        Text("发送队列 ${v.queueFrames} 帧 · 丢弃 ${v.queueDroppedFrames} 帧 · FEC ${v.fecPercentage}%",
+                        Text("Send queue ${v.queueFrames} frames · Dropped ${v.queueDroppedFrames} frames · FEC ${v.fecPercentage}%",
                             color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                        Text("编码→输出 P95 ${v.submitToOutputP95Ms?.let { "%.1f".format(it) } ?: "—"} ms · 发送 P95 ${v.frameSendP95Ms?.let { "%.1f".format(it) } ?: "—"} ms",
+                        Text("Encode→output P95 ${v.submitToOutputP95Ms?.let { "%.1f".format(it) } ?: "—"} ms · Send P95 ${v.frameSendP95Ms?.let { "%.1f".format(it) } ?: "—"} ms",
                             color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
         } }
-        item { SectionCard("设备准备", Icons.Default.VerifiedUser) {
-            PermissionRow("屏幕录制", "捕获并传输设备画面", capture, onRequestMediaProjection)
+        item { SectionCard("Device setup", Icons.Default.VerifiedUser) {
+            PermissionRow("Screen capture", "Capture and stream the device screen", capture, onRequestMediaProjection)
             Divider(color = CardBorder)
-            PermissionRow("远程控制", "Shizuku 授权后自动准备输入与虚拟屏后台服务", shizuku, onRequestShizuku)
+            PermissionRow("Remote control", "Automatically prepare background input and virtual display services after Shizuku authorization", shizuku, onRequestShizuku)
             Divider(color = CardBorder)
-            PermissionRow("后台运行", "允许 Sunshine 忽略电池优化", battery, onRequestBatteryOptimization)
+            PermissionRow("Run in background", "Allow Sunshine to ignore battery optimizations", battery, onRequestBatteryOptimization)
             Divider(color = CardBorder)
-            PermissionRow("音频录制", "用于传输应用媒体声音", audio, null)
+            PermissionRow("Audio recording", "Used to stream app media audio", audio, null)
         } }
         item { Text(BuildConfig.VERSION_NAME, color = TextSecondary, style = MaterialTheme.typography.bodySmall) }
     }
@@ -210,7 +234,7 @@ private fun AddressRow(title: String, value: String?, unavailable: String) {
         }
         if (value != null) IconButton(onClick = { clipboard.setText(AnnotatedString(value)); copied = true }) {
             Icon(if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
-                if (copied) "已复制$title 地址" else "复制$title 地址", tint = PrimaryCyan)
+                if (copied) "Copied $title address" else "Copy $title address", tint = PrimaryCyan)
         }
     }
 }
@@ -234,8 +258,8 @@ private fun PermissionRow(title: String, description: String, granted: Boolean, 
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(description, color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
         }
-        if (granted) Text("已就绪", color = AccentGreen, style = MaterialTheme.typography.labelMedium)
-        else if (onAction != null) TextButton(onClick = onAction) { Text("设置") }
-        else Text("未授权", color = AccentOrange, style = MaterialTheme.typography.labelMedium)
+        if (granted) Text("Ready", color = AccentGreen, style = MaterialTheme.typography.labelMedium)
+        else if (onAction != null) TextButton(onClick = onAction) { Text("Settings") }
+        else Text("Not authorized", color = AccentOrange, style = MaterialTheme.typography.labelMedium)
     }
 }

@@ -26,9 +26,9 @@ internal class UpdateDownloadService : Service() {
         val pause = PendingIntent.getService(this, ID, Intent(this, UpdateDownloadService::class.java).setAction(PAUSE),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, "sunshine_updates").setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Sunshine 更新下载").setContentText(message).setContentIntent(open).setOngoing(true)
+            .setContentTitle("Sunshine update download").setContentText(message).setContentIntent(open).setOngoing(true)
             .setOnlyAlertOnce(true).setProgress(100, progress.coerceAtLeast(0), progress < 0)
-            .addAction(0, "暂停下载", pause).build()
+            .addAction(0, "Pause download", pause).build()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

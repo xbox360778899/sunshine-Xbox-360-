@@ -32,15 +32,15 @@ class SunshineEngineService : Service() {
         // its own foreground-service state on Samsung screen-off policies.
         // Share the existing server notification instead of adding a second one.
         val notification = androidx.core.app.NotificationCompat.Builder(this, "sunshine_service_channel")
-            .setContentTitle("Sunshine 串流服务")
-            .setContentText("串流引擎运行中")
+            .setContentTitle("Sunshine streaming service")
+            .setContentText("Streaming engine running")
             .setSmallIcon(com.alkaidlab.sunshine.R.mipmap.ic_launcher)
             .setContentIntent(android.app.PendingIntent.getActivity(this, 0,
                 Intent(this, com.alkaidlab.sunshine.ui.MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE))
             .setOngoing(true)
             // Both foreground services share this notification ID. Either writer
             // must preserve the escape action when it replaces the other content.
-            .addAction(0, "退出桌面 / 恢复主屏", android.app.PendingIntent.getService(this, 2,
+            .addAction(0, "Exit desktop / restore home screen", android.app.PendingIntent.getService(this, 2,
                 Intent(this, SunshineService::class.java).setAction(SunshineService.ACTION_EXIT_DESKTOP),
                 android.app.PendingIntent.FLAG_IMMUTABLE))
             .build()
@@ -52,7 +52,7 @@ class SunshineEngineService : Service() {
             val done = java.util.concurrent.CountDownLatch(1)
             var failure: RuntimeException? = null
             mainHandler.post { try { updateCaptureForeground(authorized) } catch (e: RuntimeException) { failure = e } finally { done.countDown() } }
-            check(done.await(3, java.util.concurrent.TimeUnit.SECONDS)) { "引擎前台状态同步超时" }
+            check(done.await(3, java.util.concurrent.TimeUnit.SECONDS)) { "Timed out syncing engine foreground status" }
             failure?.let { throw it }
         }
         override fun start(host: ISunshineEngineHost, name: String, cert: String, key: String,

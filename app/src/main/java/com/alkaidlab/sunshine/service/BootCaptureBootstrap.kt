@@ -26,7 +26,7 @@ class BootCaptureBootstrap(private val context: Context, private val scope: Coro
     companion object {
         @Volatile var pending = false
             private set
-        private val state = MutableStateFlow("等待服务启动")
+        private val state = MutableStateFlow("Waiting for the service to start")
         val status = state.asStateFlow()
 
         fun authorized(context: Context): Boolean {
@@ -39,17 +39,17 @@ class BootCaptureBootstrap(private val context: Context, private val scope: Coro
         }
 
         suspend fun configure(context: Context) = withContext(Dispatchers.IO) {
-            check(Build.VERSION.SDK_INT in 29..33) { "当前免确认开机录屏支持 Android 10–13" }
+            check(Build.VERSION.SDK_INT in 29..33) { "Confirmation-free boot screen recording is supported on Android 10–13" }
             if (PrivilegedShell.available()) {
                 for (op in listOf("PROJECT_MEDIA", "SYSTEM_ALERT_WINDOW", "RUN_IN_BACKGROUND", "RUN_ANY_IN_BACKGROUND")) {
                     check(PrivilegedShell.run(arrayOf("cmd", "appops", "set", "--user", "0", context.packageName, op, "allow")) != null) {
-                        "后台授权未完成，请检查 Shizuku 后重试"
+                        "Background authorization is incomplete. Check Shizuku and try again"
                     }
                 }
                 PrivilegedShell.run(arrayOf("cmd", "deviceidle", "whitelist", "+${context.packageName}"))
             }
             check(authorized(context) && Settings.canDrawOverlays(context)) {
-                "请先启动并授权 Shizuku，完成一次后台录屏授权后即可启用"
+                "Start and authorize Shizuku first. Complete background screen recording authorization once to enable this"
             }
         }
     }
@@ -82,7 +82,7 @@ class BootCaptureBootstrap(private val context: Context, private val scope: Coro
 
     private suspend fun acquire(reason: Reason): Boolean {
         if (runtime().getMediaProjection() != null) {
-            if (enabled()) report("录屏已就绪，可直接连接 Moonlight")
+            if (enabled()) report("Screen recording is ready; connect directly with Moonlight")
             return true
         }
         if (!enabled()) return false
@@ -96,7 +96,7 @@ class BootCaptureBootstrap(private val context: Context, private val scope: Coro
 
     private suspend fun attempt(reason: Reason): Boolean {
         if (!authorized(context) || !Settings.canDrawOverlays(context)) {
-            report("服务已运行，开机即连需要重新完成后台录屏授权")
+            report("The service is running. To connect on boot, complete background screen recording authorization again")
             return false
         }
         pending = true
@@ -105,37 +105,37 @@ class BootCaptureBootstrap(private val context: Context, private val scope: Coro
                 runtime().engineReady.first { it }
                 val keyguard = context.getSystemService(KeyguardManager::class.java)
                 if (reason != Reason.STARTUP && keyguard.isDeviceLocked) {
-                    report("设备已锁定，解锁后可自动恢复录屏")
+                    report("The device is locked. Screen recording will resume automatically after unlocking")
                     return@withTimeout false
                 }
                 while (keyguard.isDeviceLocked) delay(500)
                 if (!enabled()) return@withTimeout false
                 val current = owner()
                 if (current is CaptureOwnership.Active && current.packageName != context.packageName) {
-                    report("其他投屏工具正在录屏，等待其结束后恢复")
+                    report("Another screen casting tool is recording. Resume after it finishes")
                     watchForeignCapture()
                     return@withTimeout false
                 }
                 // Shizuku may not yet run at cold boot. Only that configured
                 // initial attempt can proceed without a privileged owner query.
                 if (current === CaptureOwnership.Unknown && reason != Reason.STARTUP) {
-                    report("无法确认录屏占用，等待 Shizuku 恢复后重试串流")
+                    report("Unable to confirm screen recording usage. Wait for Shizuku to recover, then try streaming again")
                     return@withTimeout false
                 }
                 if (runtime().getMediaProjection() == null) {
-                    report("正在后台准备录屏，无需打开主页")
+                    report("Preparing screen recording in the background. No need to open the home screen")
                     context.startActivity(Intent(context, BootCaptureActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or Intent.FLAG_ACTIVITY_NO_ANIMATION)
                     }, ActivityOptions.makeBasic().setLaunchDisplayId(0).toBundle())
                     while (runtime().getMediaProjection() == null) delay(100)
                 }
-                report("录屏已就绪，可直接连接 Moonlight")
+                report("Screen recording is ready; connect directly with Moonlight")
                 true
             }
         } catch (error: Exception) {
             if (error is CancellationException && error !is TimeoutCancellationException) throw error
             retryAfter = SystemClock.elapsedRealtime() + 5000
-            report("服务仍在运行，后台录屏暂未恢复：${error.javaClass.simpleName}")
+            report("The service is still running, but background screen recording has not resumed: ${error.javaClass.simpleName}")
             return false
         } finally { pending = false }
     }
@@ -143,7 +143,7 @@ class BootCaptureBootstrap(private val context: Context, private val scope: Coro
     fun onCaptureLost() {
         scope.launch(Dispatchers.Main) {
             if (!enabled()) return@launch
-            report("录屏会话已结束，下次串流时自动重新申请")
+            report("The screen recording session has ended. It will be requested again automatically the next time you stream")
             // An explicit system Stop must not cause a capture-restart loop.
             if (owner() is CaptureOwnership.Active) watchForeignCapture()
         }
@@ -160,7 +160,7 @@ class BootCaptureBootstrap(private val context: Context, private val scope: Coro
                         return@launch
                     }
                     CaptureOwnership.Unknown -> {
-                        report("录屏占用状态暂不可读，下次串流时重试")
+                        report("Screen recording usage status is temporarily unavailable. Try again the next time you stream")
                         return@launch
                     }
                     is CaptureOwnership.Active -> if (current.packageName == context.packageName) return@launch

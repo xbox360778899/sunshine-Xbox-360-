@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit
 internal data class UpdateState(val release: ReleaseApk? = null, val checking: Boolean = false,
     val downloading: Boolean = false, val progress: Int = -1, val ready: Boolean = false,
     val downloadedBytes: Long = 0,
-    val message: String = "自动检查官网发布版本，也可手动检查。")
+    val message: String = "Automatically check for releases on the official website, or check manually.")
 
 /** One owner in the UI process; no networking or download polling in the stream engine. */
 internal object AppUpdater {
@@ -62,12 +62,12 @@ internal object AppUpdater {
     @Synchronized fun initialize(context: Context) {
         if (::app.isInitialized) return
         app = context.applicationContext
-        notifications.createNotificationChannel(NotificationChannel(CHANNEL, "软件更新", NotificationManager.IMPORTANCE_DEFAULT))
+        notifications.createNotificationChannel(NotificationChannel(CHANNEL, "Software update", NotificationManager.IMPORTANCE_DEFAULT))
         val saved = runCatching { gson.fromJson(prefs.getString("release", null), ReleaseApk::class.java) }.getOrNull()
         if (saved != null && ReleasePolicy.trustedAsset(saved.tag, saved.name, saved.url) &&
             ReleaseVersion.parse(saved.tag)!! > (ReleaseVersion.parse(BuildConfig.VERSION_NAME) ?: return)) {
             mutableState.value = UpdateState(release = saved, downloading = prefs.getBoolean("direct_pending", false),
-                message = "发现新版本 ${saved.tag}")
+                message = "New version ${saved.tag} found")
         } else {
             val oldId = prefs.getLong("download_id", -1)
             if (oldId != -1L) runCatching { downloads.remove(oldId) }
@@ -82,12 +82,12 @@ internal object AppUpdater {
             if (mutableState.value.release != null && prefs.getString("download_backend", null) == "direct") {
                 if (prefs.getBoolean("direct_pending", false)) {
                     try { UpdateDownloadService.start(app) }
-                    catch (_: RuntimeException) { fail("下载已暂停，打开更新窗口后可继续下载") }
+                    catch (_: RuntimeException) { fail("Download paused. Open the update window to resume.") }
                 } else if (prefs.getBoolean("direct_ready", false)) {
                     try {
                         lock.withLock {
                             verifyApk(checkNotNull(mutableState.value.release))
-                            mutableState.value = mutableState.value.copy(ready = true, progress = 100, message = "下载完成，安装包校验通过")
+                            mutableState.value = mutableState.value.copy(ready = true, progress = 100, message = "Download complete. Package verification passed.")
                         }
                     } catch (_: Exception) { prefs.edit().remove("direct_ready").apply() }
                 }
@@ -103,17 +103,17 @@ internal object AppUpdater {
     suspend fun check(force: Boolean): Boolean = lock.withLock {
         if (mutableState.value.downloading || mutableState.value.ready) return@withLock true
         if (!force && System.currentTimeMillis() - prefs.getLong("last_check", 0) < INTERVAL) return@withLock true
-        mutableState.value = mutableState.value.copy(checking = true, message = "正在检查新版本…")
+        mutableState.value = mutableState.value.copy(checking = true, message = "Checking for updates…")
         try {
             val release = fetchLatest()
             prefs.edit().putLong("last_check", System.currentTimeMillis()).putString("release", release?.let(gson::toJson)).apply()
-            mutableState.value = UpdateState(release = release, message = release?.let { "发现新版本 ${it.tag}" } ?: "已是最新发布版本（${BuildConfig.VERSION_NAME}）")
+            mutableState.value = UpdateState(release = release, message = release?.let { "New version ${it.tag} found" } ?: "You’re on the latest release (${BuildConfig.VERSION_NAME})")
             if (release != null) notifyAvailable(release, false)
             else notifications.cancel(NOTIFICATION)
             true
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            mutableState.value = mutableState.value.copy(checking = false, message = "检查失败：${e.message ?: "网络不可用"}。可稍后重试。")
+            mutableState.value = mutableState.value.copy(checking = false, message = "Check failed: ${e.message ?: "Network unavailable"}. You can try again later.")
             false
         }
     }
@@ -129,8 +129,8 @@ internal object AppUpdater {
             .header("X-GitHub-Api-Version", "2022-11-28").header("User-Agent", "Sunshine-Android/${BuildConfig.VERSION_NAME}").build()
         try {
             client.newCall(request).apply { timeout().deadlineNanoTime(deadline) }.execute().use { response ->
-                if (response.isSuccessful) return ReleasePolicy.latest(response.body?.string() ?: error("GitHub 返回内容为空"), BuildConfig.VERSION_NAME, Build.SUPPORTED_ABIS.toList())
-                check(response.code == 403 || response.code == 429) { "GitHub 返回 HTTP ${response.code}" }
+                if (response.isSuccessful) return ReleasePolicy.latest(response.body?.string() ?: error("GitHub returned an empty response"), BuildConfig.VERSION_NAME, Build.SUPPORTED_ABIS.toList())
+                check(response.code == 403 || response.code == 429) { "GitHub returned HTTP ${response.code}" }
             }
         } catch (e: Exception) {
             com.alkaidlab.sunshine.service.SunshineLogManager.log("UPDATE", "Release API unavailable: ${e.javaClass.simpleName}; trying public release feed")
@@ -146,9 +146,9 @@ internal object AppUpdater {
     private fun readPublicPage(url: String, deadline: Long): String = client.newCall(Request.Builder().url(url)
         .header("User-Agent", "Sunshine-Android/${BuildConfig.VERSION_NAME}").build())
         .apply { timeout().deadlineNanoTime(deadline) }.execute().use { response ->
-        check(response.isSuccessful) { "更新服务返回 HTTP ${response.code}" }
-        val body = response.body ?: error("更新服务内容为空")
-        check(body.contentLength() <= 1048576) { "发布列表过大" }
+        check(response.isSuccessful) { "Update service returned HTTP ${response.code}" }
+        val body = response.body ?: error("Update service returned empty content")
+        check(body.contentLength() <= 1048576) { "Release list is too large" }
         val bytes = body.byteStream().use { it.readBytesLimited(1048576) }
         bytes.toString(Charsets.UTF_8)
     }
@@ -156,7 +156,7 @@ internal object AppUpdater {
     private fun java.io.InputStream.readBytesLimited(limit: Int): ByteArray {
         val output = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(8192)
-        while (true) { val count = read(buffer); if (count < 0) break; check(output.size() + count <= limit) { "发布列表过大" }; output.write(buffer, 0, count) }
+        while (true) { val count = read(buffer); if (count < 0) break; check(output.size() + count <= limit) { "Release list is too large" }; output.write(buffer, 0, count) }
         return output.toByteArray()
     }
 
@@ -164,7 +164,7 @@ internal object AppUpdater {
         val release = mutableState.value.release ?: return@withLock
         if (mutableState.value.downloading) return@withLock
         try {
-            check(ReleasePolicy.trustedAsset(release.tag, release.name, release.url)) { "下载地址不是本项目的发布文件" }
+            check(ReleasePolicy.trustedAsset(release.tag, release.name, release.url)) { "Download URL is not a release file for this project" }
             val oldId = prefs.getLong("download_id", -1)
             if (oldId != -1L) downloads.remove(oldId)
             downloadMonitor?.cancel(); downloadMonitor = null
@@ -172,19 +172,19 @@ internal object AppUpdater {
             if (!force && file.isFile && runCatching { verifyApk(release) }.isSuccess) {
                 prefs.edit().putString("download_backend", "direct").putBoolean("direct_pending", false).putBoolean("direct_ready", true).apply()
                 mutableState.value = mutableState.value.copy(downloading = false, ready = true, progress = 100,
-                    message = "下载完成，安装包校验通过")
+                    message = "Download complete. Package verification passed.")
                 return@withLock
             }
-            if (file.exists()) check(file.delete()) { "无法替换上次下载文件" }
+            if (file.exists()) check(file.delete()) { "Unable to replace the previous download file" }
             prefs.edit().remove("download_id").putString("download_backend", "direct")
                 .putBoolean("direct_pending", true).putBoolean("direct_ready", false).commit()
             mutableState.value = mutableState.value.copy(downloading = true, ready = false,
                 progress = if (mutableState.value.ready) 0 else mutableState.value.progress.coerceAtLeast(0),
-                message = "正在连接下载源，将自动续传…")
+                message = "Connecting to the download source; the download will resume automatically…")
             UpdateDownloadService.start(app)
         } catch (e: Exception) {
             prefs.edit().putBoolean("direct_pending", false).apply()
-            fail("无法开始下载：${e.message}")
+            fail("Unable to start download: ${e.message}")
         }
     } } }
 
@@ -220,14 +220,14 @@ internal object AppUpdater {
                     if (epoch != downloadEpoch) return@withLock
                     verifyApk(release)
                     prefs.edit().putBoolean("direct_pending", false).putBoolean("direct_ready", true).commit()
-                    mutableState.value = mutableState.value.copy(downloading = false, progress = 100, ready = true, message = "下载完成，安装包校验通过")
+                    mutableState.value = mutableState.value.copy(downloading = false, progress = 100, ready = true, message = "Download complete. Package verification passed.")
                     notifyAvailable(release, true)
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 if (epoch == downloadEpoch) lock.withLock {
                     prefs.edit().putBoolean("direct_pending", false).apply()
-                    fail("${error.message ?: "下载暂时中断"}；已保存断点，可继续下载")
+                    fail("${error.message ?: "Download interrupted"}; resume point saved; you can continue downloading")
                 }
             } finally {
                 if (epoch == downloadEpoch) { directDownloader = null; directJob = null }
@@ -241,7 +241,7 @@ internal object AppUpdater {
         val oldId = prefs.getLong("download_id", -1)
         if (oldId != -1L) runCatching { downloads.remove(oldId) }
         prefs.edit().remove("download_id").putBoolean("direct_pending", false).apply()
-        mutableState.value = mutableState.value.copy(downloading = false, message = "下载已暂停，已保留断点")
+        mutableState.value = mutableState.value.copy(downloading = false, message = "Download paused. Resume point saved.")
     } } }
 
     @Synchronized fun suspendManagedDownload() {
@@ -249,7 +249,7 @@ internal object AppUpdater {
         directDownloader?.cancel(); directDownloader = null
         directJob?.cancel(); directJob = null
         if (mutableState.value.downloading)
-            mutableState.value = mutableState.value.copy(downloading = false, message = "下载已暂停，可继续下载")
+            mutableState.value = mutableState.value.copy(downloading = false, message = "Download paused. You can resume it.")
     }
 
     @Synchronized private fun monitorDownload() {
@@ -266,20 +266,20 @@ internal object AppUpdater {
         val release = mutableState.value.release ?: return@withLock
         try {
             downloads.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
-                check(cursor != null && cursor.moveToFirst()) { "下载任务已被移除，请重新下载" }
+                check(cursor != null && cursor.moveToFirst()) { "Download task was removed. Please download again." }
                 val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
                 when (status) {
                     DownloadManager.STATUS_SUCCESSFUL -> {
                         verifyApk(release)
-                        mutableState.value = mutableState.value.copy(downloading = false, progress = 100, ready = true, message = "下载完成，安装包校验通过")
+                        mutableState.value = mutableState.value.copy(downloading = false, progress = 100, ready = true, message = "Download complete. Package verification passed.")
                         notifyAvailable(release, true)
                     }
-                    DownloadManager.STATUS_FAILED -> error("下载失败（${cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))}），请重试")
+                    DownloadManager.STATUS_FAILED -> error("Download failed (${cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))}); please try again")
                     else -> {
                         val bytes = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
                         val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
                         val progress = if (total > 0) (bytes * 100 / total).toInt().coerceIn(0, 100) else -1
-                        val text = if (status == DownloadManager.STATUS_PAUSED) "下载暂时暂停，等待网络恢复…" else "正在下载 ${release.tag}…"
+                        val text = if (status == DownloadManager.STATUS_PAUSED) "Download temporarily paused, waiting for the network to recover…" else "Downloading ${release.tag}…"
                         mutableState.value = mutableState.value.copy(downloading = true, ready = false, progress = progress, message = text)
                     }
                 }
@@ -287,39 +287,39 @@ internal object AppUpdater {
         } catch (e: Exception) {
             prefs.edit().remove("download_id").apply()
             runCatching { downloads.remove(id) }
-            fail(e.message ?: "下载文件校验失败，请重新下载")
+            fail(e.message ?: "Downloaded file verification failed. Please download again.")
         }
     }
 
     suspend fun installationFile(): File? = withContext(Dispatchers.IO) { lock.withLock {
         val release = mutableState.value.release ?: return@withLock null
-        try { verifyApk(release) } catch (e: Exception) { fail("安装包不可用：${e.message}。请重新下载。"); null }
+        try { verifyApk(release) } catch (e: Exception) { fail("Package unavailable: ${e.message}. Please download it again."); null }
     } }
 
     private fun apkFile(release: ReleaseApk): File {
         val directory = File(checkNotNull(app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)), "updates")
-        check(directory.isDirectory || directory.mkdirs()) { "无法创建更新目录" }
+        check(directory.isDirectory || directory.mkdirs()) { "Unable to create update directory" }
         return File(directory, release.name)
     }
 
     private fun verifyApk(release: ReleaseApk): File {
         val file = apkFile(release)
-        check(file.isFile && file.length() in 1..268435456 && (release.size == -1L || file.length() == release.size)) { "安装包大小不符" }
+        check(file.isFile && file.length() in 1..268435456 && (release.size == -1L || file.length() == release.size)) { "Package size does not match" }
         if (release.sha256 != null) {
             val digest = MessageDigest.getInstance("SHA-256")
             file.inputStream().use { input -> val buffer = ByteArray(65536); while (true) { val size = input.read(buffer); if (size < 0) break; digest.update(buffer, 0, size) } }
-            check(digest.digest().joinToString("") { "%02x".format(it) } == release.sha256) { "安装包 SHA-256 不符" }
+            check(digest.digest().joinToString("") { "%02x".format(it) } == release.sha256) { "Package SHA-256 does not match" }
         }
         val pm = app.packageManager
         @Suppress("DEPRECATION")
-        val archive = pm.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES) ?: error("不是有效的 APK")
-        check(archive.packageName == app.packageName && archive.versionName == release.tag) { "安装包身份或版本不符" }
+        val archive = pm.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES) ?: error("Not a valid APK")
+        check(archive.packageName == app.packageName && archive.versionName == release.tag) { "Package identity or version does not match" }
         @Suppress("DEPRECATION")
         val installed = pm.getPackageInfo(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-        check(archive.longVersionCode > installed.longVersionCode) { "安装包不是更新的版本" }
+        check(archive.longVersionCode > installed.longVersionCode) { "Package is not a newer version" }
         val signing = archive.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
         val current = installed.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
-        check(signing.isNotEmpty() && signing == current) { "安装包签名与当前应用不一致" }
+        check(signing.isNotEmpty() && signing == current) { "Package signature does not match the current app" }
         return file
     }
 
@@ -332,8 +332,8 @@ internal object AppUpdater {
         val intent = Intent(app, MainActivity::class.java).putExtra(OPEN_UPDATE, true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pending = PendingIntent.getActivity(app, NOTIFICATION, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(app, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle(if (ready) "Sunshine 更新已下载" else "Sunshine 有新版本 ${release.tag}")
-            .setContentText(if (ready) "点击返回应用安装更新" else "点击在应用内查看并下载更新")
+            .setContentTitle(if (ready) "Sunshine update downloaded" else "Sunshine ${release.tag} is available")
+            .setContentText(if (ready) "Tap Back to install the update" else "Tap to view and download the update in the app")
             .setContentIntent(pending).setAutoCancel(true).build()
         try {
             if (androidx.core.app.NotificationManagerCompat.from(app).areNotificationsEnabled()) {

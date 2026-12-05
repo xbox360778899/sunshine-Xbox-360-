@@ -1,5 +1,7 @@
 package com.alkaidlab.sunshine.ui
 
+import com.alkaidlab.sunshine.ui.i18n.Text
+
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -9,7 +11,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -27,6 +28,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import com.alkaidlab.sunshine.ui.components.PinField
+import com.alkaidlab.sunshine.ui.i18n.LanguageAwareActivity
+import com.alkaidlab.sunshine.ui.i18n.AppLocalizer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,13 +44,13 @@ import com.alkaidlab.sunshine.ui.viewmodel.SunshineViewModel
 import rikka.shizuku.Shizuku
 
 enum class NavigationTab(val title: String, val icon: ImageVector) {
-    DASHBOARD("首页", Icons.Default.Dashboard),
-    PAIRING("设备", Icons.Default.VpnKey),
-    APPS("应用", Icons.Default.Apps),
-    SETTINGS("设置", Icons.Default.Tune)
+    DASHBOARD("Home", Icons.Default.Dashboard),
+    PAIRING("Devices", Icons.Default.VpnKey),
+    APPS("Apps", Icons.Default.Apps),
+    SETTINGS("Settings", Icons.Default.Tune)
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : LanguageAwareActivity() {
     private val trustedKeyguard = com.alkaidlab.sunshine.service.TrustedKeyguardDismissal()
 
     private val viewModel: SunshineViewModel by viewModels()
@@ -136,7 +139,8 @@ class MainActivity : ComponentActivity() {
                     onFollowSystemTheme = { themeOverride = null; themePreferences.edit().putString("theme", "system").apply() },
                     onRequestMediaProjection = { requestMediaProjection() },
                     onRequestShizuku = { requestShizukuPermission() },
-                    onRequestBatteryOptimization = { requestIgnoreBatteryOptimization() }
+                    onRequestBatteryOptimization = { requestIgnoreBatteryOptimization() },
+                    onLanguageChanged = { recreate() }
                 )
                 com.alkaidlab.sunshine.ui.components.AppUpdateDialog()
             }
@@ -208,7 +212,9 @@ class MainActivity : ComponentActivity() {
             } catch (error: Exception) {
                 projectionRequestPending = false
                 if (error is kotlinx.coroutines.CancellationException && error !is kotlinx.coroutines.TimeoutCancellationException) throw error
-                android.widget.Toast.makeText(this@MainActivity, "串流服务尚未就绪，请稍后点击允许屏幕录制重试", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this@MainActivity,
+                    AppLocalizer.translate(this@MainActivity, "The streaming service isn't ready yet. Tap Allow screen recording again in a moment."),
+                    android.widget.Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -223,7 +229,9 @@ class MainActivity : ComponentActivity() {
                     viewModel.checkSystemPermissions()
                 }
             } else {
-                android.widget.Toast.makeText(this, "Shizuku 服务尚未连接，请先在 Shizuku 中启动服务", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this,
+                    AppLocalizer.translate(this, "Shizuku service isn't connected. Start the service in Shizuku first."),
+                    android.widget.Toast.LENGTH_LONG).show()
             }
         } catch (_: Exception) {}
     }
@@ -253,22 +261,24 @@ fun MainContent(
     onRequestBatteryOptimization: () -> Unit,
     darkTheme: Boolean = false,
     onToggleTheme: () -> Unit = {},
-    onFollowSystemTheme: () -> Unit = {}
+    onFollowSystemTheme: () -> Unit = {},
+    onLanguageChanged: () -> Unit = {}
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(NavigationTab.DASHBOARD) }
     var settingsPage by rememberSaveable { mutableStateOf("settings") }
     BackHandler(enabled = selectedTab == NavigationTab.SETTINGS && settingsPage != "settings") { settingsPage = "settings" }
     val statusMessage by viewModel.statusMessage.collectAsState()
+    val appContext = androidx.compose.ui.platform.LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val pageStates = rememberSaveableStateHolder()
     LaunchedEffect(statusMessage) {
         statusMessage?.let {
-            snackbarHostState.showSnackbar(it)
+            snackbarHostState.showSnackbar(AppLocalizer.translate(appContext, it))
             viewModel.clearStatusMessage()
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 840.dp
+        val wide = maxWidth >= 600.dp
         Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }, bottomBar = {
             if (!wide) NavigationBar(containerColor = CardBg, tonalElevation = 0.dp) {
                 NavigationTab.values().forEach { tab ->
@@ -291,7 +301,7 @@ fun MainContent(
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
-                    Box(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
+                    Box(Modifier.widthIn(max = 1120.dp).fillMaxSize()) {
                         pageStates.SaveableStateProvider(if (selectedTab == NavigationTab.SETTINGS) settingsPage else selectedTab.name) {
                             when (selectedTab) {
                                 NavigationTab.DASHBOARD -> DashboardScreen(viewModel, onRequestMediaProjection,
@@ -302,9 +312,12 @@ fun MainContent(
                                     "logs" -> LogsScreen(viewModel, onBack = { settingsPage = "settings" })
                                     "faq" -> FaqScreen(onBack = { settingsPage = "settings" })
                                     "experimental" -> ExperimentalScreen(viewModel, onBack = { settingsPage = "settings" })
+                                    "controller-test" -> ControllerTestScreen(onBack = { settingsPage = "settings" })
                                     else -> SettingsScreen(viewModel, onOpenLogs = { settingsPage = "logs" },
                                         onOpenFaq = { settingsPage = "faq" }, onFollowSystemTheme = onFollowSystemTheme,
-                                        onOpenExperimental = { settingsPage = "experimental" })
+                                        onOpenExperimental = { settingsPage = "experimental" },
+                                        onOpenControllerTest = { settingsPage = "controller-test" },
+                                        onLanguageChanged = onLanguageChanged)
                                 }
                             }
                         }
@@ -317,10 +330,10 @@ fun MainContent(
     val encoderError by viewModel.encoderError.collectAsState()
     if (encoderError != null) {
         AlertDialog(onDismissRequest = { viewModel.dismissEncoderError() },
-            title = { Text("编码器启动或运行失败") },
+            title = { Text("Failed to start or run the encoder.") },
             text = { Text(encoderError.orEmpty()) },
-            confirmButton = { TextButton(onClick = { viewModel.dismissEncoderError(); selectedTab = NavigationTab.SETTINGS }) { Text("切换编码器") } },
-            dismissButton = { TextButton(onClick = { viewModel.dismissEncoderError() }) { Text("关闭") } })
+            confirmButton = { TextButton(onClick = { viewModel.dismissEncoderError(); selectedTab = NavigationTab.SETTINGS }) { Text("Switch encoder") } },
+            dismissButton = { TextButton(onClick = { viewModel.dismissEncoderError() }) { Text("Close") } })
     }
 
     val pinRequested by viewModel.pinRequested.collectAsState()
@@ -335,13 +348,13 @@ fun MainContent(
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.VpnKey, contentDescription = null, tint = PrimaryCyan)
-                    Text("Moonlight 配对请求", color = TextPrimary, fontWeight = FontWeight.Bold)
+                    Text("Moonlight pairing request", color = TextPrimary, fontWeight = FontWeight.Bold)
                 }
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "检测到 Moonlight 客户端正在发起配对连接。请输入客户端屏幕上显示的 4 位数字配对码：",
+                        "A Moonlight client is requesting a pairing connection. Enter the 4-digit pairing code shown on the client screen:",
                         color = TextSecondary,
                         fontSize = 13.sp
                     )
@@ -361,7 +374,7 @@ fun MainContent(
                     },
                     enabled = pinDialogInput.length == 4
                 ) {
-                    Text("确认配对")
+                    Text("Confirm pairing")
                 }
             },
             dismissButton = {
@@ -369,7 +382,7 @@ fun MainContent(
                     viewModel.dismissPinRequest()
                     pinDialogInput = ""
                 }) {
-                    Text("取消", color = TextSecondary)
+                    Text("Cancel", color = TextSecondary)
                 }
             },
             containerColor = CardBg

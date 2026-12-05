@@ -36,7 +36,7 @@ object ShizukuServiceBootstrap {
                 val manager = ManagerBootstrapPolicy.activeManager(classPath, installed)
                 managerPackage = manager
                 if (manager == null) {
-                    SunshineLogManager.log("SHIZUKU_PREPARE", "当前管理器未能精确识别，保留正常服务绑定")
+                    SunshineLogManager.log("SHIZUKU_PREPARE", "The current manager could not be identified precisely. Keeping the normal service binding")
                     return@withLock
                 }
                 val changed = mutableListOf<String>()
@@ -56,10 +56,10 @@ object ShizukuServiceBootstrap {
                     }
                 }
                 val exempt = whitelist?.let { ManagerBootstrapPolicy.whitelisted(it, manager) } ?: false
-                SunshineLogManager.log("SHIZUKU_PREPARE", "管理器 $manager：后台准备完成，电池豁免=$exempt，解除后台限制=${changed.joinToString().ifEmpty { "无需修改" }}")
+                SunshineLogManager.log("SHIZUKU_PREPARE", "Manager $manager: background preparation complete, battery exemption=$exempt, background restrictions removed=${changed.joinToString().ifEmpty { "无需修改" }}")
             } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                SunshineLogManager.log("SHIZUKU_PREPARE", "后台准备未完成：${error.javaClass.simpleName}；继续尝试服务绑定")
+                SunshineLogManager.log("SHIZUKU_PREPARE", "Background preparation incomplete: ${error.javaClass.simpleName}; continuing to attempt service binding")
             } finally {
                 // A failed preparation must not create an immediate handler retry loop.
                 // A real bind timeout invalidates this attempt for the next retry.

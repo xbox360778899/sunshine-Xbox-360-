@@ -34,21 +34,21 @@ class VirtualScreenClient(private val context: Context, private val disconnected
     }
     suspend fun connect(): ISunshineDisplayController {
         remote?.takeIf { it.asBinder().isBinderAlive }?.let { return it }
-        check(PrivilegedShell.available()) { "创建虚拟屏需要 Shizuku 授权" }
+        check(PrivilegedShell.available()) { "Shizuku authorization is required to create a virtual display" }
         ShizukuServiceBootstrap.prepare(context)
         val promise = CompletableDeferred<ISunshineDisplayController>()
         waiting = promise
         Shizuku.bindUserService(args, connection)
         return try {
             val service = withTimeout(8000) { promise.await() }
-            check(org.json.JSONObject(service.snapshot()).optInt("protocol_version") == 11) { "显示服务版本过旧，请重新绑定" }
+            check(org.json.JSONObject(service.snapshot()).optInt("protocol_version") == 11) { "The display service version is too old. Please bind again" }
             service.attachOwner(owner)
             service
         } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
             ShizukuServiceBootstrap.invalidate()
             try { Shizuku.unbindUserService(args, connection, true) } catch (_: Exception) {}
             remote = null
-            throw IllegalStateException("Shizuku 显示服务未能启动。请打开 Shizuku／Stellar 管理器，取消其休眠或后台限制，返回 Sunshine 后重试；应用授权无需重置。", error)
+            throw IllegalStateException("The Shizuku display service failed to start. Open Shizuku/Stellar Manager, remove its sleep or background restrictions, then return to Sunshine and try again; app authorization does not need to be reset.", error)
         } catch (error: Exception) {
             try { Shizuku.unbindUserService(args, connection, true) } catch (_: Exception) {}
             remote = null

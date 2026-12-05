@@ -14,11 +14,11 @@ import org.json.JSONArray
 import kotlin.math.abs
 
 data class ControllerDevice(val id: String, val name: String, val kind: String, val enabled: Boolean, val grabbed: Boolean)
-data class ControllerStatus(val running: Boolean = false, val ready: Boolean = false, val detail: String = "随 Sunshine 服务启动，无需串流连接",
+data class ControllerStatus(val running: Boolean = false, val ready: Boolean = false, val detail: String = "Starts with the Sunshine service; no streaming connection required",
     val devices: List<ControllerDevice> = emptyList(), val modes: Map<String, ControllerMode> = emptyMap(), val lastInput: String = "",
     val physicalReports: Long = 0, val kernelToMapperMs: Long? = null, val maxKernelToMapperMs: Long? = null,
-    val systemNavigation: Boolean = false, val frequentAppsSource: String = "等待输入服务",
-    val mouseInjection: String = "尚未测试",
+    val systemNavigation: Boolean = false, val frequentAppsSource: String = "Waiting for input service",
+    val mouseInjection: String = "Not tested yet",
     val focusedControl: String = "", val navigationResult: String = "")
 data class ControllerLive(val id: String, val name: String, val mode: ControllerMode, val sample: ControllerSample)
 data class ControllerTrace(val time: Long, val device: String, val input: String, val operation: String, val mode: ControllerMode?)
@@ -30,7 +30,7 @@ object ControllerAdapter {
     private val handler = Handler(thread.looper)
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error ->
-        handler.post { if (wanted) report("适配器操作失败：${error.message}") }
+        handler.post { if (wanted) report("Adapter operation failed: ${error.message}") }
     })
     private var service: IControllerService? = null
     private var binding = false
@@ -117,7 +117,7 @@ object ControllerAdapter {
     fun navigationInterrupted() { handler.post { cancelWheel(); refreshMouseCursor() } }
     fun navigationOutcome(control: String, result: String) { handler.post { _status.value = _status.value.copy(focusedControl = control, navigationResult = result) } }
     private fun deviceName(id: String): String = _status.value.devices.find { it.id == id }?.name
-        ?: "Moonlight 手柄 ${(id.substringAfter(':').toIntOrNull() ?: 0) + 1}"
+        ?: "Moonlight Controller ${(id.substringAfter(':').toIntOrNull() ?: 0) + 1}"
     private fun publishLive(force: Boolean = false) {
         val now = SystemClock.uptimeMillis()
         if (_live.subscriptionCount.value == 0 || !force && now < nextLivePublish) return
@@ -131,7 +131,7 @@ object ControllerAdapter {
         val display = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).getDisplay(SunshineRuntimeManager.getInstance().sourceDisplayId)
         val displayContext = if (display != null) context.createDisplayContext(display) else context
         modeToast?.cancel()
-        modeToast = Toast.makeText(displayContext, "Sunshine · ${mode.title}模式", Toast.LENGTH_SHORT).also { it.show() }
+        modeToast = Toast.makeText(displayContext, "Sunshine · ${mode.title} mode", Toast.LENGTH_SHORT).also { it.show() }
     } }
     fun mode(mode: ControllerMode) { handler.post { reducers.keys.toList().forEach { setMode(it, mode) } } }
     fun start(value: Context) {
@@ -156,10 +156,10 @@ object ControllerAdapter {
 
     private fun connect() {
         if (!wanted || !enabled() || service != null || binding || preparing) return
-        if (!PrivilegedShell.available()) { _status.value = _status.value.copy(ready = false, detail = "等待 Shizuku 授权，服务运行后自动重试"); return }
+        if (!PrivilegedShell.available()) { _status.value = _status.value.copy(ready = false, detail = "Waiting for Shizuku authorization; will retry automatically once the service is running"); return }
         preparing = true
         val preparationGeneration = epoch
-        _status.value = _status.value.copy(ready = false, detail = "正在准备授权管理器后台运行")
+        _status.value = _status.value.copy(ready = false, detail = "Preparing the authorization manager to run in the background")
         scope.launch {
             try { ShizukuServiceBootstrap.prepare(context) }
             finally { handler.post {
@@ -210,7 +210,7 @@ object ControllerAdapter {
                     reducers.getOrPut(it.id) { ControllerReducer() }
                     if (it.id !in acquired) {
                         if (callService(false) { remote -> remote.grab(it.id, true) }) acquired.add(it.id)
-                        else report("无法独占 ${it.name}，已保留系统输入；请检查其他映射器是否占用")
+                        else report("Unable to exclusively take over ${it.name}; system input has been retained. Check whether another mapper is using it")
                     }
                 }
                 publishModes()
@@ -236,12 +236,12 @@ object ControllerAdapter {
                                 runCatching { RadialItem(component.flattenToString(), context.packageManager.getActivityInfo(component, 0).loadLabel(context.packageManager).toString(), component.flattenToString()) }.getOrNull()
                             }
                         }
-                        handler.post { if (generation == epoch) { frequentItems = items; _status.value = _status.value.copy(frequentAppsSource = data?.optString("source") ?: "常用应用读取失败") } }
+                        handler.post { if (generation == epoch) { frequentItems = items; _status.value = _status.value.copy(frequentAppsSource = data?.optString("source") ?: "Failed to read frequently used apps") } }
                     }
                     binding = false
                     _status.value = _status.value.copy(ready = true, detail = if (navigationReady)
-                        "适配器就绪 · 未连接串流时控制手机主屏"
-                    else "适配器就绪 · 系统控件导航未启用，请在实验室检查无障碍设置")
+                        "Adapter ready · Control the phone's home screen when not streaming"
+                    else "Adapter ready · System control navigation is not enabled; check accessibility settings in Labs")
                     // An OEM may retain a dead accessibility binding after an
                     // app restart. Remove only our owned entry once, allowing
                     // the settings observer to process it before re-enabling.
@@ -253,18 +253,18 @@ object ControllerAdapter {
                                     val restored = runCatching { remoteService.enableNavigation(true) }.getOrDefault(false)
                                     handler.postDelayed({
                                         if (generation == epoch && wanted && (!restored || !ControllerNavigationService.connected.value))
-                                            report("物理输入已就绪；系统控件导航尚未连接，请从实验室检查无障碍设置")
+                                            report("Physical input is ready; system control navigation is not connected. Check accessibility settings in Labs")
                                     }, 1500)
                                 }
                             }, 500)
                         }
                     }, 1500)
-                } catch (error: Exception) { disconnect(); report("适配器启动失败：${error.message}") }
+                } catch (error: Exception) { disconnect(); report("Adapter startup failed: ${error.message}") }
             } }
             override fun onServiceDisconnected(name: ComponentName) { handler.post { if (generation == epoch) disconnect() } }
         }
         args = serviceArgs; connection = newConnection
-        try { rikka.shizuku.Shizuku.bindUserService(serviceArgs, newConnection) } catch (error: Exception) { disconnect(); report("Shizuku 绑定失败：${error.message}") }
+        try { rikka.shizuku.Shizuku.bindUserService(serviceArgs, newConnection) } catch (error: Exception) { disconnect(); report("Shizuku binding failed: ${error.message}") }
     }
     private fun disconnect() {
         ++epoch; cancelGesture(); cancelWheel()
@@ -280,7 +280,7 @@ object ControllerAdapter {
         acquired.clear(); reducers.clear(); virtualIds.clear(); radial.clear()
         _live.value = emptyList()
         reportCount = 0; maxReportDelay = 0; nextReportPublish = 0
-        _status.value = _status.value.copy(ready = false, devices = emptyList(), modes = emptyMap(), detail = if (enabled()) "等待输入服务" else "适配器已关闭")
+        _status.value = _status.value.copy(ready = false, devices = emptyList(), modes = emptyMap(), detail = if (enabled()) "Waiting for input service" else "Adapter closed")
     }
     private fun report(message: String) { _status.value = _status.value.copy(detail = message); SunshineLogManager.log("CONTROLLER", message) }
     private fun <T> callService(fallback: T, remote: IControllerService? = service, operation: (IControllerService) -> T): T {
@@ -291,7 +291,7 @@ object ControllerAdapter {
             handler.post {
                 if (service === remote) {
                     if (error is RemoteException || !remote.asBinder().isBinderAlive) disconnect()
-                    report("输入服务调用失败：${error.message}")
+                    report("Input service call failed: ${error.message}")
                 }
             }
             fallback
@@ -355,22 +355,22 @@ object ControllerAdapter {
             if (changed and mask != 0) {
                 val down = value.buttons and mask != 0
                 val operation = when {
-                    mouseMode && name in listOf("A", "B") -> "鼠标${if (name == "A") "左" else "右"}键${if (down) "按下" else "松开"}"
-                    reducer.mode == ControllerMode.NATIVE && name !in listOf("R3", "HOME") && value.buttons and 16 == 0 -> "游戏原生按键${if (down) "按下" else "松开"}"
-                    else -> if (down) "按下" else "松开"
+                    mouseMode && name in listOf("A", "B") -> "Mouse ${if (name == "A") "left" else "right"} key ${if (down) "pressed" else "released"}"
+                    reducer.mode == ControllerMode.NATIVE && name !in listOf("R3", "HOME") && value.buttons and 16 == 0 -> "Native game key ${if (down) "pressed" else "released"}"
+                    else -> if (down) "pressed" else "released"
                 }
                 trace(device, name, operation)
             }
         }
         val leftBefore = ControllerReducer.direction(previous.lx, previous.ly)
         val leftNow = ControllerReducer.direction(value.lx, value.ly)
-        if (leftBefore != leftNow) trace(device, "左摇杆", leftNow ?: "回中")
+        if (leftBefore != leftNow) trace(device, "Left stick", leftNow ?: "Center")
         val rightBefore = ControllerReducer.direction(previous.rx, previous.ry)
         val rightNow = ControllerReducer.direction(value.rx, value.ry)
-        if (rightBefore != rightNow) trace(device, "右摇杆", rightNow ?: "回中")
+        if (rightBefore != rightNow) trace(device, "Right stick", rightNow ?: "Center")
         for ((label, before, after) in listOf(Triple("LT", previous.lt, value.lt), Triple("RT", previous.rt, value.rt))) {
-            if (before < .35f && after >= .60f) trace(device, label, "按下")
-            else if (before >= .35f && after < .35f) trace(device, label, "松开")
+            if (before < .35f && after >= .60f) trace(device, label, "pressed")
+            else if (before >= .35f && after < .35f) trace(device, label, "released")
         }
         if (mouseMode && captureUntil <= SystemClock.uptimeMillis() && !consumesRadial) {
             mouseButtons(device, (if (reducer.activeButtons and 4096 != 0) MotionEvent.BUTTON_PRIMARY else 0) or
@@ -388,8 +388,8 @@ object ControllerAdapter {
         val ok = try { service?.gamepad(id, value.buttons, value.lx, value.ly, value.rx, value.ry, value.lt, value.rt) == true } catch (_: Exception) { false }
         if (!ok) {
             setMode(device, ControllerMode.NAVIGATION)
-            report("系统拒绝创建游戏手柄，已退回导航模式")
-            trace(device, "游戏原生模式", "系统未能创建游戏输入设备，已恢复导航")
+            report("System refused to create a game controller; reverted to navigation mode")
+            trace(device, "Native game mode", "System failed to create an game input device; navigation restored")
         }
     }
     private fun setMode(device: String, mode: ControllerMode) {
@@ -400,13 +400,13 @@ object ControllerAdapter {
         if (_status.value.devices.any { it.id == device && it.kind == "remote" } && mode == ControllerMode.NATIVE) return
         if (mode != ControllerMode.NATIVE) virtualIds.remove(device)?.let { id -> callService(Unit) { it.releaseGamepad(id) } }
         if (!device.startsWith("remote:")) {
-            if (!callService(false) { it.grab(device, true) }) { report("模式未切换：设备输入接管失败"); return }
+            if (!callService(false) { it.grab(device, true) }) { report("Mode not switched: failed to take over device input"); return }
             acquired.add(device)
         }
         reducer.setMode(mode); publishModes()
         refreshMouseCursor()
-        trace(device, "模式切换", mode.title)
-        report("${mode.title}模式 · 同时长按 Start＋Select 约一秒恢复导航")
+        trace(device, "Mode switch", mode.title)
+        report("${mode.title} mode · Hold Start＋Select together for about one second to restore navigation")
         if (mode == ControllerMode.NATIVE) writeNative(device, ControllerSample())
         if (reducer.mode == mode) showMode(mode)
     }
@@ -416,12 +416,12 @@ object ControllerAdapter {
         if (now < captureUntil) { _captured.value = token; captureUntil = 0; return }
         val reducer = reducers[device]
         if (wheelOwner != null && token == "B") { cancelWheel(); return }
-        if (token == "ESCAPE") { trace(device, token, "恢复系统映射并请求主页"); setMode(device, ControllerMode.NAVIGATION); action(ControllerAction.HOME); return }
+        if (token == "ESCAPE") { trace(device, token, "Restore system mapping and request Home"); setMode(device, ControllerMode.NAVIGATION); action(ControllerAction.HOME); return }
         if (token == "SYS_NAVIGATION") { setMode(device, ControllerMode.NAVIGATION); return }
         val reserved = when (token) { "SYS_HOME" -> ControllerAction.HOME; "SYS_BACK" -> ControllerAction.BACK
             "SYS_RECENTS" -> ControllerAction.RECENTS; "SYS_NOTIFICATIONS" -> ControllerAction.NOTIFICATIONS; else -> null }
-        if (reserved != null) { trace(device, token, "请求${reserved.title}"); if (reserved == ControllerAction.HOME) setMode(device, ControllerMode.NAVIGATION); action(reserved); return }
-        trace(device, token, "触发：${ControllerButtons.action(token, overrides).title}")
+        if (reserved != null) { trace(device, token, "Request ${reserved.title}"); if (reserved == ControllerAction.HOME) setMode(device, ControllerMode.NAVIGATION); action(reserved); return }
+        trace(device, token, "Triggered: ${ControllerButtons.action(token, overrides).title}")
         when (val mapped = ControllerButtons.action(token, overrides)) {
             ControllerAction.MOUSE -> setMode(device, if (reducer?.mode == ControllerMode.MOUSE) ControllerMode.NAVIGATION else ControllerMode.MOUSE)
             ControllerAction.NATIVE -> setMode(device, ControllerMode.NATIVE)
@@ -465,13 +465,13 @@ object ControllerAdapter {
         } else if (action == ControllerAction.POWER) {
             ControllerNavigationService.global(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG,
                 runtime.sourceDisplayId) {
-                report(if (runtime.sourceDisplayId != 0) "请退出第二屏桌面，在主屏打开系统电源菜单"
-                    else "系统电源菜单需要已连接的无障碍控件导航服务")
+                report(if (runtime.sourceDisplayId != 0) "Exit the second-screen desktop, then open the system power menu on the main screen"
+                    else "The system power menu requires a connected accessibility control navigation service")
             }
         } else if (action == ControllerAction.NOTIFICATIONS) {
             val applied = try { service?.systemAction("notifications", runtime.sourceDisplayId) == true } catch (_: Exception) { false }
             if (!applied && state.active && !state.systemDexMirror) scope.launch { runtime.virtualDesktopAction("quick") }
-            else if (!applied) report("当前系统未开放${action.title}，可使用主页键离开应用")
+            else if (!applied) report("${action.title} is unavailable on this system; use the Home button to leave the app")
         }
     }
     private fun send(event: MotionEvent, actionButton: Int = 0) {
@@ -479,13 +479,13 @@ object ControllerAdapter {
         val buttons = event.buttonState
         val result = try { service?.motion(event, currentDisplay, actionButton) == true } catch (_: Exception) { false }
         finally { event.recycle() }
-        val description = if (result) "已注入至显示屏 $currentDisplay" else "系统拒绝鼠标事件，显示屏 $currentDisplay"
+        val description = if (result) "Injected to display $currentDisplay" else "System rejected mouse event, display $currentDisplay"
         val buttonEvent = action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE
         if (description != mouseLastResult || action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP || buttonEvent) {
             mouseLastResult = description
             _status.value = _status.value.copy(mouseInjection = description)
             if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP || buttonEvent)
-                trace("mouse", "鼠标事件", "action=$action button=$actionButton state=$buttons · $description")
+                trace("mouse", "Mouse events", "action=$action button=$actionButton state=$buttons · $description")
         }
     }
     private fun mouse(action: Int, buttons: Int = heldMouse.values.fold(0) { total, value -> total or value }, actionButton: Int = 0) {
@@ -559,28 +559,28 @@ object ControllerAdapter {
                 wheelItems = if (event.kind == RadialKind.APPS) frequentItems else listOf(
                     ControllerAction.HOME, ControllerAction.RECENTS, ControllerAction.NOTIFICATIONS, ControllerAction.MOUSE,
                     ControllerAction.NATIVE, ControllerAction.MENU, ControllerAction.POWER, ControllerAction.BACK).map {
-                    RadialItem(it.name, when (it) { ControllerAction.NATIVE -> "游戏原生"; ControllerAction.MOUSE -> "鼠标 / 导航"; else -> it.title }) }
+                    RadialItem(it.name, when (it) { ControllerAction.NATIVE -> "Native game input"; ControllerAction.MOUSE -> "Mouse / Navigation"; else -> it.title }) }
                 val revision = ++wheelRevision
-                trace(device, if (event.kind == RadialKind.APPS) "RT 按下" else "LT 按下", "打开快捷圆环")
+                trace(device, if (event.kind == RadialKind.APPS) "RT pressed" else "LT pressed", "Open quick ring")
                 ControllerNavigationService.showWheel(SunshineRuntimeManager.getInstance().sourceDisplayId,
-                    if (event.kind == RadialKind.APPS) "常用应用" else "快捷操作", wheelItems,
-                    if (event.kind == RadialKind.APPS) _status.value.frequentAppsSource else "左 / 右摇杆选择 · 松开扳机触发") { shown -> handler.post {
-                        if (revision == wheelRevision) { wheelVisible = shown; if (!shown) { report("圆环需要系统控件导航服务，请在实验室检查无障碍状态"); cancelWheel() } }
+                    if (event.kind == RadialKind.APPS) "Favorite apps" else "Quick actions", wheelItems,
+                    if (event.kind == RadialKind.APPS) _status.value.frequentAppsSource else "Select with left / right stick · Release trigger to activate") { shown -> handler.post {
+                        if (revision == wheelRevision) { wheelVisible = shown; if (!shown) { report("The ring requires the system control navigation service. Check accessibility status in Labs"); cancelWheel() } }
                     } }
             }
-            is RadialEvent.Select -> { ControllerNavigationService.selectWheel(event.index); wheelItems.getOrNull(event.index)?.let { trace(device, "圆环选择", it.label) } }
+            is RadialEvent.Select -> { ControllerNavigationService.selectWheel(event.index); wheelItems.getOrNull(event.index)?.let { trace(device, "Ring selection", it.label) } }
             is RadialEvent.Release -> {
                 val selected = wheelItems.getOrNull(event.index).takeIf { wheelVisible }
                 cancelWheel(); reducer.suspendSticks()
                 if (selected != null) {
-                    trace(device, "松开扳机", "触发：${selected.label}")
+                    trace(device, "Release trigger", "Triggered: ${selected.label}")
                     if (selected.component != null) {
                         val target = SunshineRuntimeManager.getInstance().sourceDisplayId
                         val generation = epoch
                         val remote = service
                         scope.launch {
                             val opened = callService(false, remote) { it.launchApp(selected.component, target) }
-                            handler.post { if (generation == epoch && wanted && !opened) report("应用未能打开：${selected.label}") }
+                            handler.post { if (generation == epoch && wanted && !opened) report("Could not open app: ${selected.label}") }
                         }
                     } else when (val action = ControllerAction.valueOf(selected.id)) {
                         ControllerAction.MOUSE -> setMode(device, if (reducer.mode == ControllerMode.MOUSE) ControllerMode.NAVIGATION else ControllerMode.MOUSE)
@@ -600,7 +600,7 @@ object ControllerAdapter {
                 if (binding && now - bindingAt > 8000) {
                     ShizukuServiceBootstrap.invalidate()
                     disconnect()
-                    report("Shizuku 输入服务启动超时；请打开授权管理器，取消其休眠或后台限制，返回后自动重试")
+                    report("Shizuku input service startup timed out; open the authorization manager, disable its sleep or background restrictions, and return to retry automatically")
                 }
                 if (service == null && !binding) connect()
                 val display = SunshineRuntimeManager.getInstance().sourceDisplayId
@@ -633,7 +633,7 @@ object ControllerAdapter {
                         if (now - gestureStart > 280) { touch(MotionEvent.ACTION_UP); gestureOwner = null }
                     } else if (gestureOwner == device) { touch(MotionEvent.ACTION_UP); gestureOwner = null }
                 }
-            } catch (error: Exception) { report("输入服务暂不可用：${error.message}"); disconnect() }
+            } catch (error: Exception) { report("Input service temporarily unavailable: ${error.message}"); disconnect() }
             if (wanted) handler.postDelayed(this, if (reducers.any { (id, reducer) -> radial[id]?.capturesSticks != true && reducer.needsTick() } || radial.values.any { it.pending }) 16 else 1000)
         }
     }

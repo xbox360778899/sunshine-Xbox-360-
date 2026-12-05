@@ -83,7 +83,7 @@ class SunshineApiServer(
                       "wait-all": "true"
                     },
                     {
-                      "name": "桌面 (Phone Display)",
+                      "name": "Desktop (Phone Display)",
                       "image-path": "desktop",
                       "output": "",
                       "auto-detach": "true",
@@ -268,7 +268,7 @@ class SunshineApiServer(
         }
         SunshineRuntimeManager.getInstance().reloadConfig(context)
         SunshineLogManager.log("CONFIG", "Host settings and native bitrate bounds applied; encoder FPS/codec settings apply to new sessions")
-        jsonResponse(SimpleStatusResponse("true", "码率限制、画面调度与缓冲设置已应用；编码器选项和帧率在下次连接生效，编码模式需空闲重启"))
+        jsonResponse(SimpleStatusResponse("true", "Bitrate limit, frame pacing, and buffering settings have been applied; encoder options and frame rate will take effect on the next connection, and encoding mode requires an idle restart"))
     }
 
     private fun handleVideoControl(session: IHTTPSession): Response {
@@ -443,7 +443,7 @@ class SunshineApiServer(
         val scheduled = SunshineRuntimeManager.getInstance().restart()
         return jsonResponse(SimpleStatusResponse(
             if (scheduled) "true" else "false",
-            if (scheduled) "已请求后台重启；新连接进入时会取消" else "仍有连接或服务未启动，未执行重启"
+            if (scheduled) "Background restart requested; it will be canceled if a new connection starts" else "A connection is still active or the service is not running; restart not performed"
         ))
     }
 

@@ -61,12 +61,12 @@ object FullscreenDisplay {
     /** Roll back even a shell failure: an OEM may change the display before reporting failure. */
     fun apply(request: Size, backend: Backend, isCurrent: () -> Boolean): Result {
         if (request.width !in 1..8192 || request.height !in 1..8192)
-            return Result(false, "该连接的分辨率无法用于本机显示")
-        if (!isCurrent()) return Result(false, "该连接已结束，请重新选择")
+            return Result(false, "This connection's resolution cannot be used for the local display")
+        if (!isCurrent()) return Result(false, "This connection has ended. Please select it again")
         val before = try { backend.snapshot() } catch (_: Exception) { null }
-            ?: return Result(false, "无法读取本机分辨率，未进行修改")
+            ?: return Result(false, "Unable to read the local resolution. No changes were made")
         try {
-            if (!isCurrent()) return Result(false, "该连接已结束，请重新选择")
+            if (!isCurrent()) return Result(false, "This connection has ended. Please select it again")
             val rotation = targetRotation(request, before.physical, before.rotation)
             // A rotation lock alone is ignored by portrait-only activities and launchers.
             check(backend.setFixedRotation(true))
@@ -81,11 +81,11 @@ object FullscreenDisplay {
             check(isCurrent())
             check(backend.syncCapture())
             check(isCurrent())
-            return Result(true, "已按 ${request.width} × ${request.height} 全屏显示")
+            return Result(true, "Displaying full screen at ${request.width} × ${request.height}")
         } catch (_: Exception) {
             val restored = restore(before, backend)
-            return Result(false, if (restored) "全屏切换未完成，已恢复原分辨率；现有连接保持"
-                else "全屏切换未完成，恢复原分辨率失败，请检查 Shizuku 和系统显示设置")
+            return Result(false, if (restored) "Full-screen switch did not complete. The original resolution has been restored; the current connection remains active"
+                else "Full-screen switch did not complete, and restoring the original resolution failed. Check Shizuku and system display settings")
         }
     }
 }

@@ -2,13 +2,13 @@ package com.alkaidlab.sunshine.controller
 
 import kotlin.math.abs
 
-enum class ControllerMode(val title: String) { NAVIGATION("导航"), MOUSE("鼠标"), NATIVE("游戏原生") }
+enum class ControllerMode(val title: String) { NAVIGATION("Navigation"), MOUSE("Mouse"), NATIVE("Native game input") }
 enum class ControllerAction(val title: String) {
-    CONFIRM("确定 / 鼠标点击"), BACK("系统返回"), HOME("系统主页"), RECENTS("最近任务"),
-    NOTIFICATIONS("下拉通知栏"), MENU("菜单"), POWER("系统电源菜单"),
-    UP("上"), DOWN("下"), LEFT("左"), RIGHT("右"),
-    PREVIOUS_MENU("上级菜单：向左切换"), NEXT_MENU("上级菜单：向右切换"),
-    MOUSE("切换鼠标 / 导航"), NATIVE("切换游戏原生 / 系统映射"), NAVIGATION("导航模式"), NONE("不执行")
+    CONFIRM("Confirm / Mouse click"), BACK("System Back"), HOME("System Home"), RECENTS("Recent apps"),
+    NOTIFICATIONS("Pull down notification shade"), MENU("Menu"), POWER("System power menu"),
+    UP("Up"), DOWN("Down"), LEFT("Left"), RIGHT("Right"),
+    PREVIOUS_MENU("Parent menu: switch left"), NEXT_MENU("Parent menu: switch right"),
+    MOUSE("Switch mouse / navigation"), NATIVE("Switch game native / system mapping"), NAVIGATION("Navigation mode"), NONE("Do nothing")
 }
 
 /** GameStream/XInput button masks. Physical evdev is normalized to the same layout. */

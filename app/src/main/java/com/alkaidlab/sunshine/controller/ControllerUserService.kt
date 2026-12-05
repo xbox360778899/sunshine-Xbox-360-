@@ -67,7 +67,7 @@ class ControllerUserService(context: Context) : IControllerService.Stub() {
         try {
             val app = context.packageManager.getApplicationInfo("com.alkaidlab.sunshine", 0)
             System.load(File(app.nativeLibraryDir, "libsunshine_controller.so").absolutePath)
-        } catch (error: Throwable) { loadError = "输入模块加载失败：${error.message}" }
+        } catch (error: Throwable) { loadError = "Failed to load input module: ${error.message}" }
     }
     override fun start(listener: IControllerListener, owner: IBinder) = synchronized(lock) {
         // Propagate startup failure through Binder. An error callback alone
@@ -82,7 +82,7 @@ class ControllerUserService(context: Context) : IControllerService.Stub() {
         if (!running) {
             if (wakeFd < 0) wakeFd = ControllerNative.createWake()
             if (watchFd < 0) watchFd = ControllerNative.watchInputs()
-            check(wakeFd >= 0) { "输入事件等待器创建失败" }
+            check(wakeFd >= 0) { "Failed to create input event waiter" }
             running = true; handler.post(poll)
         }
     }
@@ -103,7 +103,7 @@ class ControllerUserService(context: Context) : IControllerService.Stub() {
                 val ranges = (0..23).associateWith { ControllerNative.axis(fd, it) }
                     .filterValues { it.size == 4 && it[2] > it[1] }
                 devices[parts[0]] = Device(fd, parts[1], parts[2], ranges)
-            } else listener?.error("无法读取 ${parts[1]}（$fd）")
+            } else listener?.error("Unable to read ${parts[1]} ($fd)")
         }
         val list = JSONArray().apply { found.forEach { parts -> put(JSONObject().put("id", parts[0]).put("name", parts[1])
             .put("kind", parts[2]).put("excluded", parts[1] in excluded).put("grabbed", devices[parts[0]]?.grabbed == true)) } }.toString()
@@ -236,7 +236,7 @@ class ControllerUserService(context: Context) : IControllerService.Stub() {
             true
         } catch (error: Exception) {
             android.util.Log.e("SunshineController", "enableNavigation failed", error)
-            try { listener?.error("系统控件导航${if (enabled) "启用" else "恢复"}失败：${error.message}") } catch (_: Exception) {}
+            try { listener?.error("System control navigation ${if (enabled) "enable" else "restore"} failed: ${error.message}") } catch (_: Exception) {}
             false
         }
         finally { Binder.restoreCallingIdentity(identity) }
@@ -247,14 +247,14 @@ class ControllerUserService(context: Context) : IControllerService.Stub() {
         // A fresh shell client avoids inheriting the application's Binder
         // attribution through the UserService settings resolver.
         settingsCommand("put", key, value)
-        check(readSecure(key) == value) { "系统设置 $key 写入后核对失败" }
+        check(readSecure(key) == value) { "Verification failed after writing system setting $key" }
     }
     private fun settingsCommand(operation: String, key: String, value: String? = null): String {
         val command = mutableListOf("settings", "--user", "current", operation, "secure", key)
         if (value != null) command.add(value)
         val result = runCommand(command, 2000)
         check(result.first == 0 && !result.second.contains("Exception") && !result.second.contains("Error:")) {
-            "系统设置 $key 操作失败：${result.second.trim().take(240)}"
+            "System setting $key operation failed: ${result.second.trim().take(240)}"
         }
         return result.second
     }
@@ -268,7 +268,7 @@ class ControllerUserService(context: Context) : IControllerService.Stub() {
         try {
             val launched = ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output).start()
             process = launched
-            check(launched.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) { "系统命令操作超时" }
+            check(launched.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) { "System command timed out" }
             val bytes = ByteArray(16 * 1024)
             val count = output.inputStream().use { input ->
                 var total = 0
@@ -279,7 +279,7 @@ class ControllerUserService(context: Context) : IControllerService.Stub() {
                 }
                 // Never silently truncate a service list and then write it
                 // back: fail safely if OEM output exceeds this bound.
-                check(input.read() < 0) { "系统命令输出过长" }
+                check(input.read() < 0) { "System command output is too long" }
                 total
             }
             return launched.exitValue() to if (count > 0) String(bytes, 0, count, Charsets.UTF_8) else ""
@@ -293,7 +293,7 @@ class ControllerUserService(context: Context) : IControllerService.Stub() {
     override fun frequentApps(count: Int): String {
         val identity = Binder.clearCallingIdentity()
         val apps = JSONArray()
-        var detail = "Android 使用记录 · 最近 7 天"
+        var detail = "Android usage history · Last 7 days"
         try {
             val usage = shell.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
             val now = System.currentTimeMillis()
@@ -302,10 +302,10 @@ class ControllerUserService(context: Context) : IControllerService.Stub() {
                 .filter { it.packageName != "com.alkaidlab.sunshine" }
                 .mapNotNull { shell.packageManager.getLaunchIntentForPackage(it.packageName)?.component }
                 .distinct().take(count.coerceIn(1, 8)).forEach { apps.put(it.flattenToString()) }
-        } catch (error: Exception) { detail = "使用记录不可用：${error.javaClass.simpleName}" }
+        } catch (error: Exception) { detail = "Usage history unavailable: ${error.javaClass.simpleName}" }
         finally { Binder.restoreCallingIdentity(identity) }
         return JSONObject().put("source", detail).put("apps", apps)
-            .put("samsung_widget", false).put("samsung_detail", if (Build.MANUFACTURER.equals("samsung", true)) "DeepSky 小组件接口受系统关联与签名权限保护" else "非三星设备").toString()
+            .put("samsung_widget", false).put("samsung_detail", if (Build.MANUFACTURER.equals("samsung", true)) "DeepSky widget interface is protected by system association and signature permissions" else "Non-Samsung device").toString()
     }
     override fun launchApp(component: String, displayId: Int): Boolean {
         if (!synchronized(lock) { running }) return false
