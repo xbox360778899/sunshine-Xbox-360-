@@ -114,7 +114,7 @@ class ControllerUserService(context: Context) : IControllerService.Stub() {
             val waiting = synchronized(lock) {
                 if (!running) return
                 val activeAxis = devices.values.any { it.axisActive() }
-                devices.values.map { it.fd }.toIntArray() to if (nextScan == 0L) 0 else if (activeAxis) 40 else 5000
+                devices.values.map { it.fd }.toIntArray() to if (nextScan == 0L) 0 else if (activeAxis) 16 else 5000
             }
             val reason = ControllerNative.awaitInput(waiting.first, wakeFd, watchFd, waiting.second)
             synchronized(lock) {
@@ -122,8 +122,8 @@ class ControllerUserService(context: Context) : IControllerService.Stub() {
                 try {
                     val now = SystemClock.uptimeMillis()
                     // A timeout returns 2; a wake/inotify event returns 1|2.
-                    // Active-axis reconciliation must not reopen every input
-                    // node on each 40 ms timeout.
+                    // Active-axis reconciliation must not reopen every
+                    // short timeout.
                     if ((reason and 3) == 3 || now >= nextScan) { nextScan = now + 5000; scan() }
                     devices.toMap().forEach { (path, device) ->
                         val events = ControllerNative.read(device.fd)
@@ -155,7 +155,7 @@ class ControllerUserService(context: Context) : IControllerService.Stub() {
                         // kernel state only while axes are active, so circles,
                         // swipes and mouse motion always end at neutral.
                         var corrected = false
-                        if (!dead && (emitted || waiting.second == 40)) device.monitoredAxes.forEach { code ->
+                        if (!dead && (emitted || waiting.second == 16)) device.monitoredAxes.forEach { code ->
                             val range = device.ranges.getValue(code)
                             val current = ControllerNative.axis(device.fd, code)
                             if (current.size == 4 && range[2] > range[1]) {
@@ -208,7 +208,10 @@ class ControllerUserService(context: Context) : IControllerService.Stub() {
         if (actionButton != 0) MotionEvent::class.java.getMethod("setActionButton", Int::class.javaPrimitiveType).invoke(event, actionButton)
         InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType).invoke(event, displayId)
         val manager = shell.getSystemService(Context.INPUT_SERVICE)
-        manager.javaClass.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType).invoke(manager, event, 0) == true
+        // Mode 2 is asynchronous: do not wait for the system dispatcher on
+        // every mouse/touch sample. InputManager copies the event first.
+        manager.javaClass.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
+            .invoke(manager, event, 2) == true
     } catch (error: Exception) {
         android.util.Log.w("SunshineController", "Motion injection failed: display=$displayId action=${event.actionMasked}", error)
         false

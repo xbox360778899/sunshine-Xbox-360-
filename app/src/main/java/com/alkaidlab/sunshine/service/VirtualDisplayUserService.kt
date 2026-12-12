@@ -614,7 +614,8 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
             input = manager
             inject = manager.javaClass.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
         }
-        inject!!.invoke(input, event, 0) == true
+        // Avoid waiting for dispatch completion on every controller sample.
+        inject!!.invoke(input, event, 2) == true
     } catch (_: Exception) { false } }
     @Synchronized override fun injectMotion(event: MotionEvent): Boolean = try {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) homeSuppressedUntil = SystemClock.uptimeMillis() + 1500
