@@ -634,7 +634,9 @@ object ControllerAdapter {
                     } else if (gestureOwner == device) { touch(MotionEvent.ACTION_UP); gestureOwner = null }
                 }
             } catch (error: Exception) { report("Input service temporarily unavailable: ${error.message}"); disconnect() }
-            if (wanted) handler.postDelayed(this, if (reducers.any { (id, reducer) -> radial[id]?.capturesSticks != true && reducer.needsTick() } || radial.values.any { it.pending }) 16 else 1000)
+            // Keep active navigation/radial input responsive while button
+            // edges continue to arrive immediately through the event path.
+            if (wanted) handler.postDelayed(this, if (reducers.any { (id, reducer) -> radial[id]?.capturesSticks != true && reducer.needsTick() } || radial.values.any { it.pending }) 8 else 1000)
         }
     }
 }
