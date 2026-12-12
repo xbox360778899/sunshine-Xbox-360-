@@ -40,7 +40,12 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Run unit tests, lint, and release build
-        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
+        run: |
+          # Robolectric may fetch a Maven artifact during test class setup;
+          # retry once for transient repository/network failures.
+          ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest || \
+            ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
+          ./gradlew --no-daemon --stacktrace :app:lintRelease :app:assembleRelease
 
       - name: Upload test reports
         if: always()
