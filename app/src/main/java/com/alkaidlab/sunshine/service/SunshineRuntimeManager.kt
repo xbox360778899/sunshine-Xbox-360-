@@ -173,7 +173,8 @@ class SunshineRuntimeManager private constructor() {
         } catch (e: Exception) {
             try {
                 display.resize(oldWidth, oldHeight, context?.resources?.displayMetrics?.densityDpi ?: 300)
-                display.surface = frameDispatcher.resizeCaptureSync(oldWidth, oldHeight)
+                display.surface = frameDispatcher.captureSurfaceForSize(oldWidth, oldHeight)
+                    ?: frameDispatcher.resizeCaptureSync(oldWidth, oldHeight)
             } catch (_: Exception) {}
             SunshineLogManager.log("VD_ERR", "Capture resize failed: ${e.message}")
             return false
@@ -197,12 +198,12 @@ class SunshineRuntimeManager private constructor() {
 
     fun prepareApp(appId: Int): Boolean { return try {
         val ctx = context ?: return false
-        if (mediaProjection == null && captureRecovery?.ensureForStream() != true) {
-            SunshineLogManager.log("CAPTURE_REQUIRED", "Launch rejected: open Sunshine and grant fresh screen capture consent")
-            return false
-        }
         val app = AppCatalog.read(java.io.File(ctx.filesDir, "apps.json")).apps.firstOrNull { it.id?.toIntOrNull() == appId } ?: return false
         if (app.singleApp && !PrivilegedShell.available()) return false
+        if (mediaProjection == null && captureRecovery?.ensureForStream() != true) {
+            SunshineLogManager.log("CAPTURE_REQUIRED", "Launch deferred until a screen capture session is available")
+            return false
+        }
         app.cmd.isNullOrBlank() || launchAppByCommand(app.cmd)
     } catch (_: Exception) { false } }
 
@@ -865,6 +866,7 @@ class SunshineRuntimeManager private constructor() {
                 SunshineLogManager.log("VD", "Client (${session.clientName}) current surface registered into frame dispatcher")
             } catch (error: Exception) {
                 SunshineLogManager.log("VD_ERR", "Error initializing VirtualDisplay/Dispatcher: ${error.message}")
+                if (error is SecurityException) clearStoppedProjection(mp, stopProjection = true)
             }
         } else SunshineLogManager.log("VD_WARN", "MediaProjection is null, cannot create VirtualDisplay yet")
     }
@@ -931,13 +933,13 @@ class SunshineRuntimeManager private constructor() {
         audioBuffer = PcmAudioBuffer(audioBufferMs * 96)
     }
 
-    fun onProjectionStopped(projection: MediaProjection) {
+    fun onProjectionStopped(projection: MediaProjection) = clearStoppedProjection(projection, stopProjection = false)
+
+    private fun clearStoppedProjection(projection: MediaProjection, stopProjection: Boolean) {
         Handler(Looper.getMainLooper()).post {
             if (mediaProjection !== projection) return@post
-            // The framework already stopped this token. Only release resources
-            // owned by the expired session instead of stopping the token again.
-            releaseCapture(stopProjection = false)
-            SunshineLogManager.log("MEDIA_PROJ", "Capture revoked; waiting for fresh user consent")
+            releaseCapture(stopProjection)
+            SunshineLogManager.log("MEDIA_PROJ", "Capture ended; waiting for a new capture session")
             captureRecovery?.onCaptureLost()
         }
     }

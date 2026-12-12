@@ -6,6 +6,7 @@ import com.google.gson.JsonParser
 import fi.iki.elonen.NanoHTTPD
 import org.junit.Assert.*
 import org.junit.Before
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -32,15 +33,19 @@ class SunshineApiServerStateTest {
         File(state.path + ".bak").delete()
         File(state.path + ".new").delete()
         server = SunshineApiServer(context, 0)
+        server.start()
         state.writeText(fixture)
     }
+
+    @After fun closeServer() { if (this::server.isInitialized) server.stop() }
 
     private fun session(uri: String, body: String? = null, beforeBody: () -> Unit = {}): NanoHTTPD.IHTTPSession =
         Proxy.newProxyInstance(javaClass.classLoader, arrayOf(NanoHTTPD.IHTTPSession::class.java)) { proxy, method, args ->
             when (method.name) {
                 "getUri" -> uri
                 "getMethod" -> if (body == null) NanoHTTPD.Method.GET else NanoHTTPD.Method.POST
-                "getHeaders", "getParms", "getParameters" -> mutableMapOf<String, String>()
+                "getHeaders" -> mutableMapOf("authorization" to checkNotNull(LocalApiAccess.authorization(server.listeningPort)))
+                "getParms", "getParameters" -> mutableMapOf<String, String>()
                 "getInputStream" -> ByteArrayInputStream(body.orEmpty().toByteArray())
                 "parseBody" -> {
                     beforeBody()
@@ -62,6 +67,18 @@ class SunshineApiServerStateTest {
     }
     private fun mutate(path: String, body: String = "{}") = server.serve(session(path, body)).use {
         assertEquals(NanoHTTPD.Response.Status.OK, it.status)
+    }
+
+    @Test fun repeatedPairingIdsProduceOneClientRowWithoutRemovingCertificates() {
+        val withDuplicate = """{"root":{"named_devices":[
+            {"uuid":"a","name":"A","cert":"test-a"},
+            {"uuid":"a","name":"A second certificate","cert":"test-a2"},
+            {"uuid":"b","name":"B","cert":"test-b"}]}}"""
+        state.writeText(withDuplicate)
+        val rows = list().getAsJsonArray("named_certs")
+        assertEquals(listOf("a", "b"), rows.map { it.asJsonObject.get("uuid").asString })
+        assertEquals("A", rows[0].asJsonObject.get("name").asString)
+        assertEquals(withDuplicate, state.readText())
     }
 
     @Test fun concurrentReadRenameAndUnpairPreserveBothUpdates() {

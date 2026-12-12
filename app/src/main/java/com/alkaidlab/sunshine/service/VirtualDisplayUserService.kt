@@ -56,6 +56,7 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
     private var refreshRateRequestSupported = false
     private var dexRequested = false
     private var dexActive = false
+    private var displayOptions: VirtualDisplayOptions.Selection? = null
     private val details = mutableListOf<String>()
 
     @Synchronized override fun attachOwner(owner: IBinder) {
@@ -73,7 +74,7 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
         check(surface.isValid)
         val nativeSamsung = systemDesktop && Build.MANUFACTURER.equals("samsung", true)
         if (!(nativeSamsung && NativeDexMirror.activeDisplay(shell) != null))
-            requireDisplayUserUnlocked(shell, "Unlock the host before creating a virtual display")
+            requireDisplayUserUnlocked(shell, "请先解锁主机，再创建虚拟屏")
         // A prepared local receiver must survive the switch from primary capture to its DeX mirror.
         val preparedLocal = localDex
         val preparedStandalone = standaloneDex
@@ -108,8 +109,8 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
                             if (nativeDisplay != null) break
                             Thread.sleep(100)
                         }
-                        if (nativeDisplay == null) { nativeDexRequest(2); details.add("The system has not entered DeX yet; continuing to try the second-screen desktop") }
-                    } catch (e: Exception) { details.add("System DeX entry request did not complete: ${(e.cause ?: e).message}") }
+                        if (nativeDisplay == null) { nativeDexRequest(2); details.add("系统尚未进入 DeX，继续尝试第二屏桌面") }
+                    } catch (e: Exception) { details.add("系统 DeX 进入请求未完成：${(e.cause ?: e).message}") }
                 }
                 if (nativeDisplay != null) {
                     // Fail rather than silently scaling a fixed-size desktop or substituting
@@ -123,28 +124,29 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
                             wake = (shell.getSystemService(Context.POWER_SERVICE) as PowerManager)
                                 .newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "Sunshine:TabletDexAwake").apply { acquire() }
                         dexActive = true
-                        launcher = if (nativeDisplay.displayId == Display.DEFAULT_DISPLAY) "Samsung native DeX (tablet main screen)" else "Samsung native DeX"
+                        launcher = if (nativeDisplay.displayId == Display.DEFAULT_DISPLAY) "三星原生 DeX（平板主屏）" else "三星原生 DeX"
                         refreshRateRequestSupported = false
-                        details.add(if (standaloneDex != null) "Uses native DeX on the tablet's main screen, not a separate second display; exiting restores the mode from before this switch"
-                            else if (nativeDisplay.displayId == Display.DEFAULT_DISPLAY) "Streams DeX already active on the tablet's main screen; exiting preserves the existing mode"
-                            else if (localDex != null) "Streaming local native DeX without HDMI; exiting will close this local receiver"
-                            else "Streaming the system DeX second screen; exiting the stream will not close the existing DeX session")
+                        details.add(if (standaloneDex != null) "使用平板主屏原生 DeX，并非独立第二屏；退出恢复本次切换"
+                            else if (nativeDisplay.displayId == Display.DEFAULT_DISPLAY) "串流已开启的平板主屏 DeX；退出保留原有模式"
+                            else if (localDex != null) "正在串流无 HDMI 的本机原生 DeX；退出将关闭本次本机接收端"
+                            else "正在串流系统 DeX 第二屏；退出串流不会关闭原有 DeX 会话")
                         return nativeDisplay.displayId
                     } catch (e: Exception) {
                         try { nativeDexMirror?.close() } catch (_: Exception) {}
                         nativeDexMirror = null
-                        throw IllegalStateException("System DeX capture not connected: ${(e.cause ?: e).message}", e)
+                        throw IllegalStateException("系统 DeX 采集未连接：${(e.cause ?: e).message}", e)
                     }
                 }
             }
-            var flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION
-            // System-defined flags are reflected, so older releases omit unsupported fields.
-            for (name in listOf("VIRTUAL_DISPLAY_FLAG_SUPPORTS_TOUCH", "VIRTUAL_DISPLAY_FLAG_TRUSTED", "VIRTUAL_DISPLAY_FLAG_OWN_DISPLAY_GROUP", "VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED", "VIRTUAL_DISPLAY_FLAG_DESTROY_CONTENT_ON_REMOVAL")) {
-                flags = flags or flag(name)
-            }
-            if (mode == "desktop") flags = flags or flag("VIRTUAL_DISPLAY_FLAG_SHOULD_SHOW_SYSTEM_DECORATIONS")
-            display = createSurfaceDisplay(width, height, density, surface, flags)
-                ?: error("The system did not create a virtual display")
+            val options = VirtualDisplayOptions.select(
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION,
+                Build.VERSION.SDK_INT, ::flag,
+                { Process.myUid() == 0 || shell.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+            )
+            displayOptions = options
+            if (!options.trusted) details.add("当前系统已使用兼容虚拟屏模式")
+            display = createSurfaceDisplay(width, height, density, surface, options.flags)
+                ?: error("系统未创建虚拟屏")
             attachOwner(owner)
             wake = (shell.getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(
                 PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "Sunshine:VirtualScreen").apply { acquire() }
@@ -152,18 +154,18 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
                 .newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "Sunshine:VirtualDisplayAwake").apply { acquire() }
             val id = display!!.display.displayId
             if (systemDesktop) {
-                check(startSystemDesktop(id)) { "No system second-screen desktop is available on this device. Please select full-screen Sunshine mode" }
-                if (dexRequested) details.add("Using the system secondary home screen; this is not native DeX")
+                check(startSystemDesktop(id)) { "本机没有可用的系统第二屏桌面，请选择全屏 Sunshine 模式" }
+                if (dexRequested) details.add("使用系统次级主页，当前不是原生 DeX")
             } else {
-                check(startDesktop(id)) { "Unable to start the virtual display desktop" }
+                check(startDesktop(id)) { "无法启动虚拟屏桌面" }
                 guardHome(id)
             }
             if (requestedRefreshRate > 60 && !refreshRateRequestSupported)
-                details.add("This system does not provide a virtual display refresh rate request interface; keeping the system display mode")
+                details.add("此系统未提供虚拟屏刷新率请求接口，保留系统显示模式")
             return id
         } catch (e: Throwable) {
-            closeDisplay()
-            throw IllegalStateException((e.cause ?: e).message ?: "Failed to create virtual display", e)
+            try { closeDisplay() } catch (cleanup: Exception) { e.addSuppressed(cleanup) }
+            throw IllegalStateException(DisplayFailureMessage.from(e), e)
         }
     }
 
@@ -189,16 +191,16 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
         } catch (_: NoSuchMethodException) {
             // Preserve the normal desktop on Android versions without this API.
         } catch (_: ClassNotFoundException) {
-        } catch (e: Exception) { details.add("High refresh rate request not applied: ${(e.cause ?: e).message}") }
+        } catch (e: Exception) { details.add("高刷新率请求未应用：${(e.cause ?: e).message}") }
         return manager.createVirtualDisplay("Sunshine Virtual Screen", width, height, density, surface, flags, null, handler)
     }
 
     @Synchronized override fun blankMainScreen(owner: IBinder): Boolean {
-        requireDisplayUserUnlocked(shell, "Please unlock the host first")
+        requireDisplayUserUnlocked(shell, "请先解锁主机")
         closeDisplay()
         try {
             mode = "screen_off"
-            launcher = "Original main screen"
+            launcher = "原主屏画面"
             attachOwner(owner)
             disableAndroidDesktop()
             wake = (shell.getSystemService(Context.POWER_SERVICE) as PowerManager)
@@ -213,9 +215,9 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
     }
 
     @Synchronized override fun setMainPanelOff(off: Boolean): Boolean {
-        check(mode == "desktop" && (display != null || nativeDexMirror != null)) { "Create a separate second display first" }
-        check(owner?.isBinderAlive == true) { "The streaming host has exited" }
-        if (off) requireDisplayUserUnlocked(shell, "Please unlock the host first")
+        check(mode == "desktop" && (display != null || nativeDexMirror != null)) { "请先创建独立第二屏" }
+        check(owner?.isBinderAlive == true) { "串流宿主已退出" }
+        if (off) requireDisplayUserUnlocked(shell, "请先解锁主机")
         val primaryDex = nativeDexMirror?.takeIf { it.source.displayId == Display.DEFAULT_DISPLAY }
         if (off && primaryDex != null && !(shell.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive) {
             val power = shell.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -242,7 +244,7 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
     private fun command(vararg args: String, timeoutSeconds: Long = 3): String {
         val process = ProcessBuilder(*args).redirectErrorStream(true).start()
         try {
-            check(process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) { "${args.take(2).joinToString(" ")} System operation timed out" }
+            check(process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) { "${args.take(2).joinToString(" ")} 系统操作超时" }
             val output = process.inputStream.bufferedReader().readText().take(8192)
             check(process.exitValue() == 0 && !output.contains("SecurityException")) { output }
             return output.trim()
@@ -288,14 +290,14 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
         val unique = Display::class.java.getMethod("getUniqueId").invoke(source)
         val change = DexResolutionOverride(id, object : DexResolutionOverride.Backend {
             override fun snapshot() = checkNotNull(FullscreenDisplay.parseOverride(command("wm", "size", "-d", id.toString()))) {
-                "Unable to read the original resolution of the DeX second screen"
+                "无法读取 DeX 第二屏原分辨率"
             }
-            override fun rotation() = manager.getDisplay(id)?.rotation ?: error("DeX display disconnected")
+            override fun rotation() = manager.getDisplay(id)?.rotation ?: error("DeX 显示已断开")
             override fun sameDisplay(): Boolean = manager.getDisplay(id)?.let {
                 Display::class.java.getMethod("getUniqueId").invoke(it) == unique
             } == true
             override fun setSize(size: FullscreenDisplay.Size?) {
-                check(sameDisplay()) { "DeX display disconnected" }
+                check(sameDisplay()) { "DeX 显示已断开" }
                 val result = command("wm", "size", size?.toString() ?: "reset", "-d", id.toString())
                 check(!result.contains("Error", true) && !result.contains("Exception")) { result }
             }
@@ -321,7 +323,7 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
 
     @Synchronized override fun reconfigureDisplay(width: Int, height: Int, surface: Surface, fullscreen: Boolean): String {
         require(width in 240..8192 && height in 240..8192 && surface.isValid)
-        check(mode == "desktop" && owner?.isBinderAlive == true) { "Standalone desktop not connected" }
+        check(mode == "desktop" && owner?.isBinderAlive == true) { "独立桌面未连接" }
         val mirror = nativeDexMirror
         if (mirror != null) {
             val source = mirror.source
@@ -332,13 +334,13 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
                     if (displaySize(source) == FullscreenDisplay.Size(width, height)) return@repeat
                     Thread.sleep(40)
                 }
-                check(displaySize(source) == FullscreenDisplay.Size(width, height)) { "The system did not apply the desktop resolution" }
+                check(displaySize(source) == FullscreenDisplay.Size(width, height)) { "系统未应用桌面分辨率" }
             }
             val next = NativeDexMirror.create(source, width, height, surface)
             nativeDexMirror = next
             mirror.close()
         } else {
-            val current = checkNotNull(display) { "Virtual display not created" }
+            val current = checkNotNull(display) { "虚拟屏未创建" }
             current.surface = null
             current.resize(width, height, desktopDensity)
             current.surface = surface
@@ -377,7 +379,7 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
                 }.getOrDefault(false) } ?: false
                 if (SecondaryHomePolicy.restore(id, top?.topActivity?.flattenToString(), desktopComponent.flattenToString(), homeComponents, homeTask)) {
                     android.util.Log.i("SunshineDesktop", "Restoring secondary HOME display=$id top=${top?.topActivity} homeTask=$homeTask")
-                    check(startDesktop(id)) { "Failed to restore the second-screen desktop" }
+                    check(startDesktop(id)) { "第二屏桌面未能恢复" }
                 }
             } catch (error: Exception) {
                 val now = SystemClock.uptimeMillis()
@@ -392,9 +394,9 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
 
     private fun startDesktop(id: Int): Boolean {
         val samsung = Build.MANUFACTURER.equals("samsung", true)
-        if (dexRequested && !dexActive) details.add(if (samsung) "No native DeX is currently available for capture; using the Sunshine-compatible desktop"
-            else "This host is not a Samsung device; using a standard second-screen desktop")
-        launcher = if (dexActive) "Sunshine desktop (Samsung DeX)" else "Sunshine desktop"
+        if (dexRequested && !dexActive) details.add(if (samsung) "当前没有可采集的原生 DeX，已使用 Sunshine 兼容桌面"
+            else "此主机不是三星设备，已使用普通第二屏桌面")
+        launcher = if (dexActive) "Sunshine 桌面（三星 DeX）" else "Sunshine 桌面"
         return startDesktopPage(id, "resume")
     }
 
@@ -413,7 +415,7 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
         for (home in homes) {
             val component = ComponentName(home.activityInfo.packageName, home.activityInfo.name)
             if (start(component, id, false, home = true) && awaitForeground(component, id)) {
-                launcher = "System desktop · ${home.loadLabel(shell.packageManager)}"
+                launcher = "系统桌面 · ${home.loadLabel(shell.packageManager)}"
                 return true
             }
         }
@@ -422,7 +424,7 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
 
     private fun leaveDesktop(id: Int): Boolean {
         if (nativeDexMirror != null || guardedDisplayId != id) return false
-        requireDisplayUserUnlocked(shell, "Please unlock the host first")
+        requireDisplayUserUnlocked(shell, "请先解锁主机")
         val retained = display ?: return false
         guardedDisplayId = -1
         handler.removeCallbacks(homeWatch)
@@ -431,11 +433,11 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
         try {
             retained.surface = null
             mode = "screen_off"
-            launcher = "Phone main screen (keep virtual display)"
+            launcher = "手机主屏（保留虚拟屏）"
             panelOff = true
             val down = injectKey(KeyEvent.KEYCODE_HOME, true, 0)
             val up = injectKey(KeyEvent.KEYCODE_HOME, false, 0)
-            check(down && up) { "Failed to switch back to the phone's main home screen" }
+            check(down && up) { "未能切回手机主屏主页" }
             setPanelPower(0)
             return true
         } catch (error: Exception) {
@@ -567,7 +569,7 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
         } catch (_: Exception) {
             listOf(type.getMethod("getInternalDisplayToken").invoke(null) as IBinder)
         }
-        check(tokens.isNotEmpty()) { "No local display found" }
+        check(tokens.isNotEmpty()) { "没有找到本机屏幕" }
         val method = type.getMethod("setDisplayPowerMode", IBinder::class.java, Int::class.javaPrimitiveType)
         tokens.forEach { method.invoke(null, it, value) }
     }
@@ -594,10 +596,11 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
             } catch (e: Exception) { restoreError = e }
         }
         dexActive = false
+        displayOptions = null
         launcher = ""
         details.clear()
         dexRouteDetail = ""
-        if (restoreError != null) throw IllegalStateException("Display restore failed: ${restoreError.message}", restoreError)
+        if (restoreError != null) throw IllegalStateException("显示恢复失败：${restoreError.message}", restoreError)
     }
 
     private fun inputDisplayId(): Int? = if (mode == "screen_off" && panelOff) Display.DEFAULT_DISPLAY
@@ -632,6 +635,9 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
         nativeDisplay?.getRealMetrics(nativeMetrics)
         return JSONObject().put("display_id", inputDisplayId() ?: -1)
         .put("protocol_version", 11).put("build_code", com.alkaidlab.sunshine.BuildConfig.VERSION_CODE)
+        .put("service_uid", Process.myUid()).put("service_pid", Process.myPid())
+        .put("virtual_display_flags", displayOptions?.flags ?: 0)
+        .put("trusted_virtual_display_requested", displayOptions?.trusted ?: false)
         .put("local_dex_pending", (localDex != null || standaloneDex != null) && nativeDexMirror == null)
         .put("local_dex_ready", (localDex != null || standaloneDex != null) && nativeDisplay != null)
         .put("dex_route_detail", dexRouteDetail).put("desktop_controls", false)
@@ -653,7 +659,7 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
         // Discovery/consent cannot be completed behind a secure keyguard.
         // An already-running native DeX remains capturable while the phone locks.
         if (Build.MANUFACTURER.equals("samsung", true) && NativeDexMirror.activeDisplay(shell) == null)
-            requireDisplayUserUnlocked(shell, "Please unlock the host first, then confirm that Samsung DeX has started; there is no need to reset Sunshine authorization")
+            requireDisplayUserUnlocked(shell, "请先解锁主机，再确认三星 DeX 启动；无需重置 Sunshine 授权")
         attachOwner(owner)
         disableAndroidDesktop()
         if (!Build.MANUFACTURER.equals("samsung", true) || NativeDexMirror.activeDisplay(shell) != null ||
@@ -661,12 +667,12 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
         if (localDex != null || standaloneDex != null) return true
         val route = SamsungDexPolicy.route(true, false, false, SamsungLocalDex.supported(shell), false)
         if (route == SamsungDexPolicy.Route.COMPATIBLE) {
-            dexRouteDetail = "This firmware has no available phone DeX entry point. The system secondary home screen will be tried; on tablets, you can turn on system DeX directly and then stream the main screen"
+            dexRouteDetail = "此固件没有可用的手机 DeX 入口，将尝试系统次级主页；平板可直接开启系统 DeX 后串流主屏"
             return false
         }
         val manager = shell.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         val wifi = DisplayManager::class.java.getMethod("getWifiDisplayStatus").invoke(manager)
-        check(wifi.javaClass.getMethod("getActiveDisplayState").invoke(wifi) == 0) { "Please end the existing wireless display session first" }
+        check(wifi.javaClass.getMethod("getActiveDisplayState").invoke(wifi) == 0) { "请先结束现有无线投屏" }
         val receiver = SamsungLocalDex(shell)
         try {
             receiver.start()
@@ -677,7 +683,7 @@ class VirtualDisplayUserService(context: Context) : ISunshineDisplayController.S
                 "--ei", "com.samsung.android.desktopmode.extra.DESKTOP_MODE_SOURCE", "0", timeoutSeconds = 10)
             // Samsung's service owns its non-exported discovery activity; the
             // system request above is the supported entry, never direct start.
-            dexRouteDetail = "Select Sunshine Local DeX in the Samsung DeX list, then confirm Start now; the first time, you may also need to accept Samsung's DeX usage information"
+            dexRouteDetail = "请在三星 DeX 列表选择 Sunshine Local DeX，再确认立即开始；首次使用还可能需要接受三星的 DeX 使用说明"
             return true
         } catch (error: Exception) {
             receiver.close(); localDex = null

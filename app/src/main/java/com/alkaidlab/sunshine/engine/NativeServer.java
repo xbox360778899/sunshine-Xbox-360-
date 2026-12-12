@@ -18,6 +18,7 @@ public final class NativeServer {
     public static native void setCertPath(String path);
     public static native void setFileStatePath(String path);
     public static native void setPkeyPath(String path);
+    public static native boolean generateHostCredentials(String certificatePath, String privateKeyPath);
     public static native void setSunshineName(String name);
     public static native void start();
     public static native void startAudioRecording(Object source, int samplesPerPacket);
@@ -78,6 +79,10 @@ public final class NativeServer {
     public static boolean resizeVirtualDisplay(int width, int height, Surface surface) {
         return SunshineEngineBridge.streamResized(width, height, surface);
     }
+    public static int[] getEncoderCanvases(String encoderName, String mime, int width, int height, int fps) {
+        return com.alkaidlab.sunshine.service.EncoderCapabilities.canvases(encoderName, mime, width, height, fps);
+    }
+
     public static void showEncoderError(String message) { SunshineEngineBridge.encoderError(message); }
     public static void onClientPaired(String client) { SunshineEngineBridge.clientDiscovered(client); }
     public static void onServerUuid(String uuid) { SunshineEngineBridge.serverUuid(uuid); }

@@ -8,6 +8,7 @@
 #include "httpcommon.h"
 #include "process.h"
 #include "logging.h"
+#include "canvas_policy.h"
 #include "platform/common.h"
 #include "crypto.h"
 #include <boost/property_tree/json_parser.hpp>
@@ -16,6 +17,9 @@
 #include <thread>
 #include <mutex>
 #include <openssl/pem.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <cerrno>
 #include "uuid.h"
 
 namespace android_host {
@@ -76,6 +80,34 @@ int bitrate_mode(const std::string& encoder,const std::string& mime) {
     java.env->DeleteLocalRef(name);java.env->DeleteLocalRef(type);
     if(java.env->ExceptionCheck()){java.env->ExceptionClear();return 1;}
     return mode==2?2:1;
+}
+std::vector<std::pair<int,int>> encoder_canvases(const std::string& encoder,const std::string& mime,int width,int height,int fps) {
+    const std::vector<std::pair<int,int>> fallback{sunshine_android::even_canvas(width,height)};
+    Jvm java;
+    if(!java.env || !bridge)return fallback;
+    auto method=java.env->GetStaticMethodID(bridge,"getEncoderCanvases","(Ljava/lang/String;Ljava/lang/String;III)[I");
+    if(!method) { java.env->ExceptionClear();return fallback; }
+    auto name=java.env->NewStringUTF(encoder.c_str());
+    auto type=name?java.env->NewStringUTF(mime.c_str()):nullptr;
+    if(!name || !type) {
+        if(name)java.env->DeleteLocalRef(name);
+        if(java.env->ExceptionCheck())java.env->ExceptionClear();
+        return fallback;
+    }
+    auto result=(jintArray)java.env->CallStaticObjectMethod(bridge,method,name,type,width,height,fps);
+    java.env->DeleteLocalRef(name);
+    java.env->DeleteLocalRef(type);
+    if(java.env->ExceptionCheck()) { java.env->ExceptionClear();return fallback; }
+    if(!result)return fallback;
+    std::vector<jint> dimensions(java.env->GetArrayLength(result));
+    if(!dimensions.empty())java.env->GetIntArrayRegion(result,0,dimensions.size(),dimensions.data());
+    java.env->DeleteLocalRef(result);
+    if(java.env->ExceptionCheck()) { java.env->ExceptionClear();return fallback; }
+    std::vector<std::pair<int,int>> sizes;
+    for(size_t i=0;i+1<dimensions.size();i+=2) {
+        if(dimensions[i]>0 && dimensions[i+1]>0)sizes.emplace_back(dimensions[i],dimensions[i+1]);
+    }
+    return sizes;
 }
 void server_uuid(const std::string& uuid) {
     Jvm java;if(!java.env)return;
@@ -231,15 +263,36 @@ namespace http {
 std::string unique_id;
 net::net_e origin_web_ui_allowed=net::net_e::LAN;
 int create_creds(const std::string& pkey,const std::string& cert) {
+    if(pkey.empty() || cert.empty() || pkey==cert)return -1;
     auto credentials=crypto::gen_creds("Sunshine Android",2048);
-    std::ofstream key(pkey),certificate(cert);
-    key<<credentials.pkey;certificate<<credentials.x509;
-    return key&&certificate?0:-1;
+    auto key=crypto::pkey(credentials.pkey);
+    auto certificate=crypto::x509(credentials.x509);
+    if(!key || !certificate || X509_check_private_key(certificate.get(),key.get())!=1)return -1;
+    auto write=[](const std::string& path,const std::string& pem)->bool {
+        const int fd=open(path.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC,0600);
+        if(fd<0)return false;
+        size_t offset=0;
+        while(offset<pem.size()) {
+            auto count=::write(fd,pem.data()+offset,pem.size()-offset);
+            if(count<0 && errno==EINTR)continue;
+            if(count<=0)break;
+            offset+=size_t(count);
+        }
+        bool ready=offset==pem.size() && fsync(fd)==0;
+        if(close(fd)!=0)ready=false;
+        if(!ready)unlink(path.c_str());
+        return ready;
+    };
+    if(!write(pkey,credentials.pkey))return -1;
+    if(!write(cert,credentials.x509)){unlink(pkey.c_str());return -1;}
+    return 0;
 }
 int init(){
-    if(!std::filesystem::exists(config::nvhttp.pkey)||!std::filesystem::exists(config::nvhttp.cert))
-        return create_creds(config::nvhttp.pkey,config::nvhttp.cert);
-    return 0;
+    // Identity publication belongs to the host service. Never rotate half a pair.
+    return std::filesystem::is_regular_file(config::nvhttp.pkey) &&
+        std::filesystem::is_regular_file(config::nvhttp.cert) &&
+        std::filesystem::file_size(config::nvhttp.pkey)>0 &&
+        std::filesystem::file_size(config::nvhttp.cert)>0 ? 0 : -1;
 }
 }
 namespace lifetime {
@@ -266,6 +319,10 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm,void*) {
 #define JNI_NAME(name) Java_com_alkaidlab_sunshine_engine_NativeServer_##name
 extern "C" JNIEXPORT void JNICALL JNI_NAME(setCertPath)(JNIEnv* e,jclass,jstring p){config::nvhttp.cert=android_host::string(e,p);}
 extern "C" JNIEXPORT void JNICALL JNI_NAME(setPkeyPath)(JNIEnv* e,jclass,jstring p){config::nvhttp.pkey=android_host::string(e,p);}
+extern "C" JNIEXPORT jboolean JNICALL JNI_NAME(generateHostCredentials)(JNIEnv* e,jclass,jstring cert,jstring key){
+    try {return http::create_creds(android_host::string(e,key),android_host::string(e,cert))==0;}
+    catch(const std::exception&){return false;}
+}
 extern "C" JNIEXPORT void JNICALL JNI_NAME(setFileStatePath)(JNIEnv* e,jclass,jstring p){
     config::nvhttp.file_state=android_host::string(e,p);
     android_host::files_path=std::filesystem::path(config::nvhttp.file_state).parent_path().string();
