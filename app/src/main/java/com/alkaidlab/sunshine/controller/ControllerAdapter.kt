@@ -634,9 +634,7 @@ object ControllerAdapter {
                     } else if (gestureOwner == device) { touch(MotionEvent.ACTION_UP); gestureOwner = null }
                 }
             } catch (error: Exception) { report("Input service temporarily unavailable: ${error.message}"); disconnect() }
-            // Sample navigation/radial state at 120 Hz when active. Button
-            // transitions still arrive immediately through the event path.
-            if (wanted) handler.postDelayed(this, if (reducers.any { (id, reducer) -> radial[id]?.capturesSticks != true && reducer.needsTick() } || radial.values.any { it.pending }) 8 else 1000)
+            if (wanted) handler.postDelayed(this, if (reducers.any { (id, reducer) -> radial[id]?.capturesSticks != true && reducer.needsTick() } || radial.values.any { it.pending }) 16 else 1000)
         }
     }
 }

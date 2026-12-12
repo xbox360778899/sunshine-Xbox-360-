@@ -14,11 +14,10 @@ import com.alkaidlab.sunshine.service.SunshineLogManager
 import com.alkaidlab.sunshine.service.SunshineRuntimeManager
 import com.alkaidlab.sunshine.service.SunshineService
 
-/** Tiny boot bridge; Android 10–13 may reuse the Shizuku/AppOps grant. */
+/** Does not show the app UI or request new user consent during boot. */
 class BootCaptureActivity : Activity() {
     private val timeoutHandler = Handler(Looper.getMainLooper())
     private val timeout = Runnable { closeTask() }
-    private var consentLaunched = false
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
@@ -30,12 +29,8 @@ class BootCaptureActivity : Activity() {
             closeTask()
             return
         }
-        if (savedInstanceState?.getBoolean("consent_launched") == true) {
-            consentLaunched = true
-            return
-        }
+        if (savedInstanceState != null) return
         try {
-            consentLaunched = true
             @Suppress("DEPRECATION")
             startActivityForResult(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(), 1)
         } catch (error: RuntimeException) {
@@ -52,19 +47,6 @@ class BootCaptureActivity : Activity() {
             SunshineService.start(this, data)
         } else SunshineLogManager.log("BOOT_CAPTURE", "No capture grant returned; service stays available")
         closeTask()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        // Some Android 10–13 builds publish the projection asynchronously
-        // after the result callback. Do not leave a 1x1 activity alive until
-        // the timeout or start another consent flow on the next boot retry.
-        if (consentLaunched && SunshineRuntimeManager.getInstance().getMediaProjection() != null) closeTask()
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean("consent_launched", consentLaunched)
-        super.onSaveInstanceState(outState)
     }
 
     private fun closeTask() { if (isTaskRoot) finishAndRemoveTask() else finish() }

@@ -550,18 +550,13 @@ class SunshineRuntimeManager private constructor() {
             if (parts?.size == 2) parts[0].trim() to parts[1].trim() else null
         }.toMap()
         val mode = if (props["virtual_screen_mode"] == "desktop") "desktop" else "screen_off"
+        val density = props["virtual_screen_density"]?.toIntOrNull()?.coerceIn(120, 640) ?: 240
         val native = engineClient?.videoSessions()?.firstOrNull { it.threadId == session.videoThreadId }
         val requested = FullscreenDisplay.Size(native?.requestedWidth?.takeIf { it > 0 } ?: session.width,
             native?.requestedHeight?.takeIf { it > 0 } ?: session.height)
         val size = if (_streamDisplayMode.value == StreamDisplayMode.DEFAULT) primaryDefaultSize() else requested
         val width = size.width
         val height = size.height
-        // Keep an explicit user value authoritative, but do not make a
-        // 960x540 desktop behave like a 240-dpi phone canvas. The pixel
-        // dimensions stay unchanged, so Moonlight keeps the low-latency
-        // stream while Android lays out the desktop at TV-friendly scale.
-        val density = props["virtual_screen_density"]?.toIntOrNull()?.coerceIn(120, 640)
-            ?: VirtualDesktopDensity.defaultFor(width, height)
         val refreshRate = minOf(native?.requestedFps?.takeIf { it > 0 } ?: session.fps, streamingSettings.value.maxFps).coerceIn(15, 240)
         val systemDesktop = props["virtual_screen_desktop"] == "system"
         val samsungDex = systemDesktop && Build.MANUFACTURER.equals("samsung", true)
@@ -1519,9 +1514,7 @@ class SunshineRuntimeManager private constructor() {
         val im = inputManager ?: return
         val method = injectInputMethod ?: return
         try {
-            // Do not block the Binder worker until the system dispatcher has
-            // finished this event; ordering is retained by InputManager.
-            method.invoke(im, event, 2)
+            method.invoke(im, event, 0)
         } catch (e: Exception) {
             SunshineLogManager.log("INJECT_ERR", "injectInputEvent error: ${(e.cause ?: e).message}")
         }
