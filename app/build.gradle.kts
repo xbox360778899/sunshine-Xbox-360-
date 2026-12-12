@@ -69,7 +69,9 @@ android {
             isIncludeAndroidResources = true
             // JDK 17+ 跑 Robolectric 4.17 必需：开放 JDK 内部模块访问（robolectric.org/getting-started 官方要求）
             all {
-                it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+                // Robolectric downloads its instrumented Android SDK jar at test runtime.
+                // repo1 is the canonical Maven Central endpoint used by CI runners.
+                it.systemProperty("robolectric.dependency.repo.url", "https://repo1.maven.org/maven2")
                 it.jvmArgs(
                     "--add-opens=java.base/java.lang=ALL-UNNAMED",
                     "--add-opens=java.base/java.util=ALL-UNNAMED",
