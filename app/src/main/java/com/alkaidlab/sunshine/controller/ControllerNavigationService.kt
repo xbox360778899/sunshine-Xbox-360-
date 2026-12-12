@@ -3,7 +3,10 @@ package com.alkaidlab.sunshine.controller
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.animation.ValueAnimator
+import android.app.ActivityOptions
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.*
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -48,6 +51,20 @@ class ControllerNavigationService : AccessibilityService() {
         fun clickAt(displayId: Int, x: Float, y: Float, primary: Boolean, result: (Boolean) -> Unit = {}) {
             main.post { result(try { instance?.clickAt(displayId, x, y, primary) == true } catch (_: Exception) { false }) }
         }
+        /** Launch a selected app without the Shizuku UserService when accessibility is enabled. */
+        fun launchApp(component: String, displayId: Int, result: (Boolean) -> Unit = {}) { main.post {
+            result(try {
+                val service = instance
+                val name = ComponentName.unflattenFromString(component)
+                if (service == null || name == null) false else {
+                    val intent = Intent().setComponent(name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    val options = if (Build.VERSION.SDK_INT >= 26 && displayId >= 0)
+                        ActivityOptions.makeBasic().apply { launchDisplayId = displayId }.toBundle() else null
+                    if (options != null) service.startActivity(intent, options) else service.startActivity(intent)
+                    true
+                }
+            } catch (_: Exception) { false })
+        } }
     }
     private var frame: FocusFrame? = null
     private var frameManager: WindowManager? = null

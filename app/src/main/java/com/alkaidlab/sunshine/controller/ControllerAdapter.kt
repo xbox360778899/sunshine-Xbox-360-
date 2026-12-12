@@ -597,7 +597,16 @@ object ControllerAdapter {
                         val remote = service
                         scope.launch {
                             val opened = callService(false, remote) { it.launchApp(selected.component, target) }
-                            handler.post { if (generation == epoch && wanted && !opened) report("Could not open app: ${selected.label}") }
+                            if (opened) {
+                                handler.post { if (generation == epoch && wanted) report("Opened ${selected.label}") }
+                            } else {
+                                // No Shizuku UserService: let the enabled
+                                // accessibility service launch on the target
+                                // display instead of silently dropping A.
+                                ControllerNavigationService.launchApp(selected.component, target) { applied ->
+                                    handler.post { if (generation == epoch && wanted && !applied) report("Could not open app: enable controller accessibility service") }
+                                }
+                            }
                         }
                     } else when (val action = ControllerAction.valueOf(selected.id)) {
                         ControllerAction.MOUSE -> setMode(device, if (reducer.mode == ControllerMode.MOUSE) ControllerMode.NAVIGATION else ControllerMode.MOUSE)
