@@ -1,6 +1,7 @@
 package com.alkaidlab.sunshine.controller
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.*
@@ -43,6 +44,10 @@ class ControllerNavigationService : AccessibilityService() {
         fun hideWheel() { main.post { instance?.closeWheel() } }
         fun showMouseCursor(displayId: Int, x: Float, y: Float) { main.post { instance?.showMouseCursor(displayId, x, y) } }
         fun hideMouseCursor() { main.post { instance?.clearMouseCursor() } }
+        /** Accessibility fallback for a click when Shizuku InputManager is unavailable. */
+        fun clickAt(displayId: Int, x: Float, y: Float, primary: Boolean, result: (Boolean) -> Unit = {}) {
+            main.post { result(try { instance?.clickAt(displayId, x, y, primary) == true } catch (_: Exception) { false }) }
+        }
     }
     private var frame: FocusFrame? = null
     private var frameManager: WindowManager? = null
@@ -148,6 +153,17 @@ class ControllerNavigationService : AccessibilityService() {
         val display = (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).getDisplay(displayId) ?: return null
         val context = createDisplayContext(display)
         return context to (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
+    }
+    private fun clickAt(displayId: Int, x: Float, y: Float, primary: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < 24 || displayId < 0) return false
+        val path = Path().apply { moveTo(x.coerceAtLeast(0f), y.coerceAtLeast(0f)) }
+        val duration = if (primary) 1L else 550L
+        val builder = GestureDescription.Builder()
+        // GestureDescription gained multi-display dispatch on Android 11.
+        // On older versions accessibility can only target the default display.
+        if (Build.VERSION.SDK_INT >= 30) builder.setDisplayId(displayId)
+        val gesture = builder.addStroke(GestureDescription.StrokeDescription(path, 0, duration)).build()
+        return dispatchGesture(gesture, null, main)
     }
     private fun params() = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,

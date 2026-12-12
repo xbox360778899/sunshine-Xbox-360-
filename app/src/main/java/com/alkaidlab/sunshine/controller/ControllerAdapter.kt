@@ -477,9 +477,26 @@ object ControllerAdapter {
     private fun send(event: MotionEvent, actionButton: Int = 0) {
         val action = event.actionMasked
         val buttons = event.buttonState
+        val x = event.x
+        val y = event.y
         val result = try { service?.motion(event, currentDisplay, actionButton) == true } catch (_: Exception) { false }
         finally { event.recycle() }
-        val description = if (result) "Injected to display $currentDisplay" else "System rejected mouse event, display $currentDisplay"
+        // A normal app cannot inject arbitrary MotionEvents into another app.
+        // When Shizuku is unavailable, AccessibilityService can still deliver
+        // a real tap (or a long-press for secondary click) at the cursor.
+        val accessibilityFallback = !result && action == MotionEvent.ACTION_BUTTON_PRESS && actionButton != 0
+        if (accessibilityFallback) {
+            ControllerNavigationService.clickAt(currentDisplay, x, y,
+                actionButton == MotionEvent.BUTTON_PRIMARY) { applied ->
+                if (applied) _status.value = _status.value.copy(mouseInjection = "Accessibility click delivered to display $currentDisplay")
+                else _status.value = _status.value.copy(mouseInjection = "Enable controller accessibility service for mouse clicks")
+            }
+        }
+        val description = when {
+            result -> "Injected to display $currentDisplay"
+            accessibilityFallback -> "Accessibility click queued for display $currentDisplay"
+            else -> "System rejected mouse event, display $currentDisplay"
+        }
         val buttonEvent = action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE
         if (description != mouseLastResult || action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP || buttonEvent) {
             mouseLastResult = description
