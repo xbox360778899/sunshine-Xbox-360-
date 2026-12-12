@@ -91,12 +91,12 @@
 应用使用 Kotlin、Jetpack Compose / Material 3 与原生 Android 串流引擎。需要 JDK 17、Android SDK 34；最低 SDK 29。仓库包含两种 ARM ABI 的原生库。
 
 ```powershell
-git clone https://github.com/nanaoniiiii/sunshine.git
-cd sunshine
+git clone https://github.com/xbox360778899/sunshine-Xbox-360-.git
+cd sunshine-Xbox-360-
 ./gradlew.bat :app:assembleRelease :app:testDebugUnitTest :app:lintRelease
 ```
 
-macOS／Linux 使用 `./gradlew`。APK 位于 `app/build/outputs/apk/release/`。发布构建启用 R8 和资源压缩，沿用项目现有签名配置。
+macOS／Linux 使用 `./gradlew`。APK 位于 `app/build/outputs/apk/release/`。发布构建启用 R8 和资源压缩，沿用项目现有签名配置。每次 `main` push 或 pull request 都会运行 Android build workflow，并在成功后上传 APK artifact。完整的 SDK、NDK、release tag 和官网同步要求见[构建与发布清单](docs/BUILD.md)。
 
 需要重新构建原生引擎时，请先阅读[原生构建说明](native/README.md)。`native/sources.lock.json` 固定上游和依赖版本；`native/android/` 保存本项目独立实现的 Android 平台适配。
 
