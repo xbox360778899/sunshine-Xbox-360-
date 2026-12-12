@@ -1514,7 +1514,9 @@ class SunshineRuntimeManager private constructor() {
         val im = inputManager ?: return
         val method = injectInputMethod ?: return
         try {
-            method.invoke(im, event, 0)
+            // Do not block the Binder worker until the system dispatcher has
+            // finished this event; ordering is retained by InputManager.
+            method.invoke(im, event, 2)
         } catch (e: Exception) {
             SunshineLogManager.log("INJECT_ERR", "injectInputEvent error: ${(e.cause ?: e).message}")
         }
