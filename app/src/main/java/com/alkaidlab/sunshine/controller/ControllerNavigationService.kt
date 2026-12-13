@@ -173,6 +173,39 @@ class ControllerNavigationService : AccessibilityService() {
     }
     private fun clickAt(displayId: Int, x: Float, y: Float, primary: Boolean): Boolean {
         if (Build.VERSION.SDK_INT < 24 || displayId < 0) return false
+        // The drawn cursor is an accessibility overlay, not a real pointer. First
+        // activate the actual view under it; this is more reliable for Compose,
+        // TV and Android buttons than dispatching a synthetic touch alone.
+        val windows = if (Build.VERSION.SDK_INT >= 30) windowsOnAllDisplays.get(displayId).orEmpty()
+        else if (displayId == 0) this.windows else emptyList()
+        val nodes = mutableListOf<AccessibilityNodeInfo>()
+        var visited = 0
+        fun walk(node: AccessibilityNodeInfo) {
+            if (++visited > 700) return
+            nodes.add(node)
+            (0 until node.childCount).forEach { index -> node.getChild(index)?.let(::walk) }
+        }
+        try {
+            val root = windows.asSequence()
+                .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isFocused }
+                .mapNotNull { it.root }
+                .firstOrNull()
+            if (root != null) {
+                walk(root)
+                val target = nodes.asSequence()
+                    .filter { it.isVisibleToUser && it.isEnabled && (it.isClickable || it.isCheckable || it.isLongClickable) }
+                    .map { node -> node to Rect().also { node.getBoundsInScreen(it) } }
+                    .filter { (_, bounds) -> bounds.contains(x.toInt(), y.toInt()) }
+                    .minByOrNull { (_, bounds) -> bounds.width().toLong() * bounds.height().toLong() }
+                if (target != null) {
+                    val action = if (primary) AccessibilityNodeInfo.ACTION_CLICK else AccessibilityNodeInfo.ACTION_LONG_CLICK
+                    if (target.first.performAction(action)) return true
+                }
+            }
+        } finally {
+            nodes.forEach { it.recycle() }
+            windows.forEach { it.recycle() }
+        }
         val path = Path().apply { moveTo(x.coerceAtLeast(0f), y.coerceAtLeast(0f)) }
         val duration = if (primary) 1L else 550L
         val builder = GestureDescription.Builder()
